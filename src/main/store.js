@@ -6,6 +6,7 @@ const path = require('path');
 const DEFAULT_SETTINGS = {
   theme: 'dark',
   searchEngine: 'duckduckgo',
+  spellCheckerLanguage: 'de-DE',
   homepage: 'https://www.google.com',
   startup: 'restore',
   tabSleepMinutes: 15,
@@ -35,6 +36,8 @@ class Store {
       settings: { ...DEFAULT_SETTINGS },
       bookmarks: [],
       history: [],
+      extensions: [],
+      disabledExtensions: [],
       session: null
     };
     this.timer = null;
@@ -59,6 +62,12 @@ class Store {
         }
         if (Array.isArray(parsed.history)) {
           this.data.history = parsed.history.filter((h) => h && h.url).slice(0, HISTORY_LIMIT);
+        }
+        if (Array.isArray(parsed.extensions)) {
+          this.data.extensions = [...new Set(parsed.extensions.filter((item) => typeof item === 'string'))];
+        }
+        if (Array.isArray(parsed.disabledExtensions)) {
+          this.data.disabledExtensions = [...new Set(parsed.disabledExtensions.filter((item) => typeof item === 'string'))];
         }
         this.data.session = parsed.session || null;
       }
@@ -180,6 +189,36 @@ class Store {
   setSession(session) {
     this.data.session = session;
     this.scheduleSave();
+  }
+
+  get extensions() {
+    return [...this.data.extensions];
+  }
+
+  addExtension(extensionPath) {
+    if (!this.data.extensions.includes(extensionPath)) {
+      this.data.extensions.push(extensionPath);
+      this.scheduleSave();
+    }
+  }
+
+  get disabledExtensions() {
+    return [...this.data.disabledExtensions];
+  }
+
+  setExtensionEnabled(extensionPath, enabled) {
+    const disabled = new Set(this.data.disabledExtensions);
+    if (enabled) disabled.delete(extensionPath);
+    else disabled.add(extensionPath);
+    this.data.disabledExtensions = [...disabled];
+    this.scheduleSave();
+  }
+
+  removeExtension(extensionPath) {
+    const before = this.data.extensions.length;
+    this.data.extensions = this.data.extensions.filter((item) => item !== extensionPath);
+    this.data.disabledExtensions = this.data.disabledExtensions.filter((item) => item !== extensionPath);
+    if (before !== this.data.extensions.length) this.scheduleSave();
   }
 }
 

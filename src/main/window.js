@@ -112,6 +112,7 @@ class BrowserController {
       snapTabIds: [...this.snapTabIds],
       activePaneIndex: this.activePaneIndex,
       settings: this.settings,
+      extensions: this.opts.getExtensions ? this.opts.getExtensions() : [],
       bookmarks: this.store.bookmarks,
       downloads: this.downloads ? this.downloads.getList() : [],
       blocked: this.opts.getBlockedCount ? this.opts.getBlockedCount() : 0,
@@ -1488,6 +1489,18 @@ class BrowserController {
         this.store.setSettings(msg.patch);
         this.opts.broadcast?.();
         return this.store.settings;
+
+      case 'extensions-list':
+        return this.opts.getExtensions ? this.opts.getExtensions() : [];
+
+      case 'extension-add':
+        return this.opts.addExtension ? this.opts.addExtension() : { ok: false, error: 'Erweiterungen sind in diesem Fenster nicht verfügbar.' };
+
+      case 'extension-toggle':
+        return this.opts.setExtensionEnabled ? this.opts.setExtensionEnabled(msg.id, !!msg.enabled) : { ok: false, error: 'Erweiterungen sind in diesem Fenster nicht verfügbar.' };
+
+      case 'extension-remove':
+        return this.opts.removeExtension ? this.opts.removeExtension(msg.id) : false;
 
       case 'clear-data':
         await this.clearData(msg.what);

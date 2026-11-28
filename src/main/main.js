@@ -43,6 +43,7 @@ let store = null;
 let privateSeq = 0;
 let sessionTimer = null;
 let quitting = false;
+const extensionLoadErrors = new Map();
 
 const SAFE_PERMISSIONS = new Set([
   'fullscreen',
@@ -65,6 +66,16 @@ function originOf(url) {
     return new URL(url).origin;
   } catch {
     return '';
+  }
+}
+
+function applySpellChecker(ses) {
+  const supported = new Set(['de-DE', 'en-US', 'en-GB', 'fr-FR', 'es-ES']);
+  const language = supported.has(store?.settings.spellCheckerLanguage) ? store.settings.spellCheckerLanguage : 'de-DE';
+  try {
+    ses.setSpellCheckerLanguages([language]);
+  } catch {
+    /* A platform dictionary may not be installed. */
   }
 }
 
@@ -151,16 +162,141 @@ function setupSession(ses) {
 
   ses.setUserAgent(browserUserAgent());
 
-  try {
-    ses.setSpellCheckerLanguages(['de-DE', 'en-US']);
-  } catch {
-    /* dictionaries may be unavailable on this platform */
-  }
+  applySpellChecker(ses);
 
   attachAdBlocker(ses, () => store.settings.blockAds);
   attachPrivacy(ses, () => store.settings.blockThirdPartyCookies);
   downloads.attach(ses, () => store.settings);
   setupPermissions(ses);
+}
+
+function getExtensionList() {
+  const ses = session.defaultSession;
+  const loaded = ses.extensions.getAllExtensions();
+  const byPath = new Map(loaded.map((extension) => [path.resolve(extension.path), extension]));
+  return store.extensions.map((extensionPath) => {
+    const resolvedPath = path.resolve(extensionPath);
+    const extension = byPath.get(resolvedPath);
+    const disabled = store.disabledExtensions.some((item) => path.resolve(item) === resolvedPath);
+    return {
+      id: extension ? extension.id : `${disabled ? 'disabled' : 'unloaded'}:${resolvedPath}`,
+      name: extension?.name || path.basename(resolvedPath),
+      version: extension?.version || '',
+      loaded: !!extension,
+      enabled: !!extension,
+      error: extensionLoadErrors.get(resolvedPath) || ''
+    };
+  });
+}
+
+async function loadStoredExtensions() {
+  const ses = session.defaultSession;
+  for (const extensionPath of store.extensions) {
+    const resolvedPath = path.resolve(extensionPath);
+    if (store.disabledExtensions.some((item) => path.resolve(item) === resolvedPath)) continue;
+    try {
+      if (!fs.existsSync(path.join(resolvedPath, 'manifest.json'))) {
+        throw new Error('manifest.json nicht gefunden.');
+      }
+      await ses.extensions.loadExtension(resolvedPath);
+      extensionLoadErrors.delete(resolvedPath);
+    } catch (error) {
+      extensionLoadErrors.set(resolvedPath, String(error.message || error).slice(0, 220));
+      console.warn(`[SkyBrowser] Erweiterung konnte nicht geladen werden: ${resolvedPath}`, error);
+    }
+  }
+}
+
+async function addExtension(win) {
+  const selected = await dialog.showOpenDialog(win, {
+    title: 'Entpackten Erweiterungsordner auswählen',
+    properties: ['openDirectory']
+  });
+  if (selected.canceled || !selected.filePaths[0]) return { ok: false, canceled: true };
+  const extensionPath = path.resolve(selected.filePaths[0]);
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(path.join(extensionPath, 'manifest.json'), 'utf8'));
+  } catch {
+    return { ok: false, error: 'In diesem Ordner wurde keine gültige manifest.json gefunden.' };
+  }
+  if (!manifest || !manifest.name || !manifest.version || ![2, 3].includes(Number(manifest.manifest_version))) {
+    return { ok: false, error: 'Die Erweiterung benötigt einen gültigen Namen, eine Version und Manifest-Version 2 oder 3.' };
+  }
+  if (store.extensions.includes(extensionPath)) {
+    return { ok: false, error: 'Dieser Erweiterungsordner ist bereits eingetragen.' };
+  }
+
+  const requiredPermissions = [...new Set([
+    ...(Array.isArray(manifest.permissions) ? manifest.permissions : []),
+    ...(Array.isArray(manifest.host_permissions) ? manifest.host_permissions : [])
+  ])];
+  const optionalPermissions = [...new Set([
+    ...(Array.isArray(manifest.optional_permissions) ? manifest.optional_permissions : []),
+    ...(Array.isArray(manifest.optional_host_permissions) ? manifest.optional_host_permissions : [])
+  ])];
+  const permissionItems = [
+    ...requiredPermissions.map((permission) => `erforderlich: ${permission}`),
+    ...optionalPermissions.map((permission) => `optional: ${permission}`)
+  ];
+  const permissionText = permissionItems.length ? permissionItems.slice(0, 14).join(', ') : 'keine deklarierten Berechtigungen';
+  const result = await dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['Abbrechen', 'Erweiterung laden'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    title: 'Erweiterung vertrauen?',
+    message: `„${String(manifest.name).slice(0, 100)}“ hinzufügen?`,
+    detail: `Erweiterungen können auf Webseiten zugreifen und Daten verändern. Lade nur Erweiterungen aus Quellen, denen du vertraust. Deklarierte Berechtigungen: ${permissionText}${permissionItems.length > 14 ? ' …' : ''}. Electron unterstützt nicht alle Chrome-Erweiterungsfunktionen.`
+  });
+  if (result.response !== 1) return { ok: false, canceled: true };
+
+  try {
+    const extension = await session.defaultSession.extensions.loadExtension(extensionPath);
+    store.addExtension(extensionPath);
+    extensionLoadErrors.delete(extensionPath);
+    broadcastStates();
+    return { ok: true, name: extension.name };
+  } catch (error) {
+    return { ok: false, error: `Electron konnte die Erweiterung nicht laden: ${String(error.message || error).slice(0, 240)}` };
+  }
+}
+
+async function removeExtension(id) {
+  const extension = session.defaultSession.extensions.getAllExtensions().find((item) => item.id === id);
+  const resolvedPath = extension ? path.resolve(extension.path) : String(id || '').replace(/^(?:unloaded|disabled):/, '');
+  if (!store.extensions.some((item) => path.resolve(item) === resolvedPath)) return false;
+  if (extension) session.defaultSession.extensions.removeExtension(extension.id);
+  extensionLoadErrors.delete(resolvedPath);
+  store.removeExtension(resolvedPath);
+  broadcastStates();
+  return true;
+}
+
+async function setExtensionEnabled(id, enabled) {
+  const ses = session.defaultSession;
+  const extension = ses.extensions.getAllExtensions().find((item) => item.id === id);
+  const resolvedPath = extension ? path.resolve(extension.path) : String(id || '').replace(/^(?:unloaded|disabled):/, '');
+  const storedPath = store.extensions.find((item) => path.resolve(item) === resolvedPath);
+  if (!storedPath) return { ok: false, error: 'Erweiterung nicht gefunden.' };
+  if (!enabled) {
+    if (extension) ses.extensions.removeExtension(extension.id);
+    store.setExtensionEnabled(storedPath, false);
+    broadcastStates();
+    return { ok: true };
+  }
+  try {
+    await ses.extensions.loadExtension(storedPath);
+    store.setExtensionEnabled(storedPath, true);
+    extensionLoadErrors.delete(resolvedPath);
+    broadcastStates();
+    return { ok: true };
+  } catch (error) {
+    extensionLoadErrors.set(resolvedPath, String(error.message || error).slice(0, 220));
+    broadcastStates();
+    return { ok: false, error: `Erweiterung konnte nicht aktiviert werden: ${String(error.message || error).slice(0, 220)}` };
+  }
 }
 
 /* ------------------------------------------------------------------ windows */
@@ -215,7 +351,11 @@ function createBrowserWindow({ isPrivate = false, initialTabs = null, activeInde
     openWindow: (options = {}) => createBrowserWindow(options),
     scheduleSessionSave,
     broadcast: broadcastStates,
-    getBlockedCount: () => getBlockedCount(ses)
+    getBlockedCount: () => getBlockedCount(ses),
+    getExtensions: () => (isPrivate ? [] : getExtensionList()),
+    addExtension: () => (isPrivate ? { ok: false, error: 'Erweiterungen können nicht im privaten Fenster verwaltet werden.' } : addExtension(win)),
+    setExtensionEnabled: (id, enabled) => (isPrivate ? { ok: false, error: 'Erweiterungen können nicht im privaten Fenster verwaltet werden.' } : setExtensionEnabled(id, enabled)),
+    removeExtension: (id) => (isPrivate ? false : removeExtension(id))
   });
   controllers.set(win.id, controller);
 
@@ -333,7 +473,12 @@ ipcMain.handle('browser:action', async (event, msg) => {
   if (!controller) return null;
   try {
     const result = await controller.handleAction(msg.type, msg);
-    if (msg.type === 'settings-set') applyTheme();
+    if (msg.type === 'settings-set') {
+      applyTheme();
+      if (msg.patch && Object.hasOwn(msg.patch, 'spellCheckerLanguage')) {
+        for (const browser of controllers.values()) applySpellChecker(browser.session);
+      }
+    }
     return result;
   } catch (err) {
     console.error('[SkyBrowser] Aktion fehlgeschlagen:', msg.type, err);
@@ -371,13 +516,14 @@ if (!gotLock) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     store = new Store(app.getPath('userData'));
     updater.initialize();
     Menu.setApplicationMenu(null);
     applyTheme();
 
     setupSession(session.defaultSession);
+    await loadStoredExtensions();
 
     downloads.onChange((items) => {
       const fresh = items.find((item) => !knownDownloads.has(item.id));

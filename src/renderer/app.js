@@ -135,6 +135,7 @@
   const DEFAULT_SETTINGS = {
     theme: 'dark',
     searchEngine: 'duckduckgo',
+    spellCheckerLanguage: 'de-DE',
     homepage: 'https://www.google.com',
     startup: 'restore',
     tabSleepMinutes: 15,
@@ -201,6 +202,7 @@
     snapLayout: 'single',
     snapTabIds: [],
     activePaneIndex: 0,
+    extensions: [],
     settings: { ...DEFAULT_SETTINGS },
     bookmarks: [],
     downloads: [],
@@ -241,7 +243,8 @@
     lastFooter: -1,
     heightFrame: null,
     pageToken: 0,
-    bookmarkModalOpen: false
+    bookmarkModalOpen: false,
+    settingsCategory: 'general'
   };
 
   let els = {};
@@ -341,6 +344,7 @@
     state.snapLayout = next.snapLayout || 'single';
     state.snapTabIds = Array.isArray(next.snapTabIds) ? next.snapTabIds : [];
     state.activePaneIndex = Number(next.activePaneIndex) || 0;
+    state.extensions = Array.isArray(next.extensions) ? next.extensions : [];
     state.settings = { ...DEFAULT_SETTINGS, ...(next.settings || {}) };
     state.bookmarks = Array.isArray(next.bookmarks) ? next.bookmarks : [];
     state.downloads = Array.isArray(next.downloads) ? next.downloads : [];
@@ -905,12 +909,17 @@
           { key: 'qwant', name: 'Qwant' }
         ];
 
-    return `<div class="page" data-page="settings">
-      <header class="page-head"><div><h1>Einstellungen</h1><p class="page-sub">SkyBrowser ${escapeHtml(state.version)} · alles wird lokal gespeichert</p></div></header>
+    return `<div class="page settings-page" data-page="settings">
+      <header class="page-head"><div><h1>Einstellungen</h1><p class="page-sub">SkyBrowser ${escapeHtml(state.version)} · Browserdaten und Einstellungen bleiben lokal</p></div></header>
+      <nav class="settings-nav" aria-label="Einstellungsbereiche">${[
+        ['general', 'Start & Suche'], ['appearance', 'Darstellung'], ['privacy', 'Datenschutz'],
+        ['downloads', 'Downloads'], ['accessibility', 'Bedienungshilfe'], ['system', 'System & Daten'], ['extensions', 'Erweiterungen'], ['about', 'Über SkyBrowser']
+      ].map(([key, label], index) => `<button class="settings-nav-item${index === 0 ? ' active' : ''}" data-act="settings-category" data-category="${key}">${label}</button>`).join('')}</nav>
 
-      <section class="card"><h2>Allgemein</h2>
+      <section class="card settings-section" data-settings-section="general"><h2>Start &amp; Suche</h2>
         <div class="row"><div><div class="row-label">Startseite</div><p class="row-desc">Öffnet sich über den Home-Button.</p></div><div class="row-control"><input class="text-input" data-setting="homepage" value="${escapeAttr(settings.homepage)}" spellcheck="false"></div></div>
         <div class="row"><div><div class="row-label">Suchmaschine</div><p class="row-desc">Wird verwendet, wenn du einen Suchbegriff eingibst.</p></div><div class="row-control"><select class="select" data-setting="searchEngine">${engines.map((engine) => `<option value="${escapeAttr(engine.key)}" ${engine.key === settings.searchEngine ? 'selected' : ''}>${escapeHtml(engine.name)}</option>`).join('')}</select></div></div>
+        <div class="row"><div><div class="row-label">Rechtschreibprüfung</div><p class="row-desc">Sprache für die Rechtschreibprüfung in Texteingabefeldern. Die verfügbaren Wörterbücher hängen von der Systeminstallation ab.</p></div><div class="row-control"><select class="select" data-setting="spellCheckerLanguage">${[['de-DE','Deutsch'],['en-US','English (US)'],['en-GB','English (UK)'],['fr-FR','Français'],['es-ES','Español']].map(([code, label]) => `<option value="${code}" ${settings.spellCheckerLanguage === code ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
         <div class="row"><div><div class="row-label">Beim Start</div><p class="row-desc">Eine gespeicherte Sitzung wird immer wiederhergestellt. Diese Auswahl gilt nur, wenn noch keine Sitzung gespeichert ist.</p></div><div class="row-control"><select class="select" data-setting="startup">
           <option value="newtab" ${settings.startup === 'newtab' ? 'selected' : ''}>Neue Tab-Seite</option>
           <option value="homepage" ${settings.startup === 'homepage' ? 'selected' : ''}>Startseite</option>
@@ -919,7 +928,7 @@
         <div class="row"><div><div class="row-label">RAM sparen</div><p class="row-desc">Entlädt inaktive Tabs nach der gewählten Zeit. Aktive, ladende, angeheftete, geteilte oder hörbare Tabs bleiben geöffnet. Beim Öffnen lädt die Seite neu; ungespeicherte Eingaben oder flüchtiger Seitenzustand können verloren gehen.</p></div><div class="row-control"><select class="select" data-setting="tabSleepMinutes"><option value="5" ${Number(settings.tabSleepMinutes) === 5 ? 'selected' : ''}>5 Minuten</option><option value="15" ${Number(settings.tabSleepMinutes) === 15 ? 'selected' : ''}>15 Minuten</option><option value="30" ${Number(settings.tabSleepMinutes) === 30 ? 'selected' : ''}>30 Minuten</option><option value="0" ${Number(settings.tabSleepMinutes) === 0 ? 'selected' : ''}>Aus</option></select></div></div>
       </section>
 
-      <section class="card"><h2>Darstellung</h2>
+      <section class="card settings-section hidden" data-settings-section="appearance"><h2>Darstellung</h2>
         <div class="row"><div><div class="row-label">Design</div><p class="row-desc">Dunkel, hell oder passend zum System.</p></div><div class="row-control"><select class="select" data-setting="theme">
           <option value="system" ${settings.theme === 'system' ? 'selected' : ''}>System</option>
           <option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>Dunkel</option>
@@ -933,20 +942,34 @@
         <div class="row"><div><div class="row-label">Lesezeichenleiste anzeigen</div></div><div class="row-control">${switchHTML('showBookmarksBar', settings.showBookmarksBar)}</div></div>
       </section>
 
-      <section class="card"><h2>Datenschutz &amp; Sicherheit</h2>
+      <section class="card settings-section hidden" data-settings-section="privacy"><h2>Datenschutz &amp; Sicherheit</h2>
         <div class="row"><div><div class="row-label">Werbung &amp; Tracker blockieren</div><p class="row-desc">Blockiert bekannte Werbe-, Analyse- und Tracking-Domains, bevor sie laden.</p></div><div class="row-control">${switchHTML('blockAds', settings.blockAds)}</div></div>
         <div class="row"><div><div class="row-label">Cookies von Drittanbietern blockieren</div><p class="row-desc">Verhindert, dass fremde Websites dich über Cookies verfolgen.</p></div><div class="row-control">${switchHTML('blockThirdPartyCookies', settings.blockThirdPartyCookies)}</div></div>
-        <div class="row"><div><div class="row-label">Downloads</div><p class="row-desc">Bei jedem Download nach dem Speicherort fragen.</p></div><div class="row-control">${switchHTML('askDownloadPath', settings.askDownloadPath)}</div></div>
       </section>
 
-      <section class="card"><h2>Browserdaten</h2>
+      <section class="card settings-section hidden" data-settings-section="downloads"><h2>Downloads</h2>
+        <div class="row"><div><div class="row-label">Downloads</div><p class="row-desc">Bei jedem Download nach dem Speicherort fragen.</p></div><div class="row-control">${switchHTML('askDownloadPath', settings.askDownloadPath)}</div></div>
+        <div class="row"><div><div class="row-label">Download-Übersicht</div><p class="row-desc">Abgeschlossene und laufende Downloads verwalten.</p></div><div class="row-control"><button class="btn" data-act="open-downloads">Downloads öffnen</button></div></div>
+      </section>
+
+      <section class="card settings-section hidden" data-settings-section="accessibility"><h2>Bedienungshilfe</h2>
+        <div class="row"><div><div class="row-label">Seitenzoom</div><p class="row-desc">Vergrößert oder verkleinert Webseiten. Der Zoom wird über die Zoom-Anzeige unten rechts zurückgesetzt.</p></div><div class="row-control"><button class="btn" data-act="page-zoom-out">−</button><button class="btn" data-act="page-zoom-in">+</button><button class="btn" data-act="page-zoom-reset">Zurücksetzen</button></div></div>
+      </section>
+
+      <section class="card settings-section hidden" data-settings-section="system"><h2>System &amp; Browserdaten</h2>
         <div class="row"><div><div class="row-label">Verlauf</div><p class="row-desc">Alle besuchten Seiten entfernen.</p></div><div class="row-control"><button class="btn" data-act="clear-history">Löschen</button></div></div>
         <div class="row"><div><div class="row-label">Cookies &amp; Website-Daten</div><p class="row-desc">Meldet dich von Websites ab und entfernt lokale Daten.</p></div><div class="row-control"><button class="btn" data-act="clear-cookies">Löschen</button></div></div>
         <div class="row"><div><div class="row-label">Cache</div><p class="row-desc">Zwischengespeicherte Dateien freigeben.</p></div><div class="row-control"><button class="btn" data-act="clear-cache">Leeren</button></div></div>
         <div class="row"><div><div class="row-label">Alle Daten löschen</div><p class="row-desc">Verlauf, Cookies und Cache auf einmal entfernen.</p></div><div class="row-control"><button class="btn danger" data-act="clear-all">Alles löschen</button></div></div>
       </section>
 
-      <section class="card"><h2>Über SkyBrowser</h2>
+      <section class="card settings-section hidden" data-settings-section="extensions"><h2>Erweiterungen</h2>
+        <p class="row-desc extension-note">SkyBrowser kann entpackte Chrome-Erweiterungsordner laden. Electron unterstützt nur einen Teil der Chrome-Erweiterungs-APIs; manche Erweiterungen funktionieren nicht. Lade nur Erweiterungen, denen du vertraust. Sie können Webseiteninhalte lesen und verändern.</p>
+        ${state.isPrivate ? '<div class="empty extension-empty">Erweiterungen lassen sich nicht im privaten Fenster verwalten.</div>' : `<div class="extension-list">${state.extensions.length ? state.extensions.map((extension) => `<div class="extension-row"><div class="extension-info"><b>${escapeHtml(extension.name)}</b><span>${extension.loaded ? `Aktiv · Version ${escapeHtml(extension.version)}` : `Inaktiv${extension.error ? ` · ${escapeHtml(extension.error)}` : ''}`}</span></div><div class="row-control"><button class="btn small" data-act="extension-toggle" data-id="${escapeAttr(extension.id)}" data-enabled="${extension.loaded ? 'false' : 'true'}">${extension.loaded ? 'Deaktivieren' : 'Aktivieren'}</button><button class="btn small danger" data-act="extension-remove" data-id="${escapeAttr(extension.id)}">Entfernen</button></div></div>`).join('') : '<div class="empty extension-empty">Noch keine Erweiterungen hinzugefügt.</div>'}</div><button class="btn primary extension-add" data-act="extension-add">Entpackten Erweiterungsordner hinzufügen</button>`}
+        <p class="row-desc">Erweiterungen bleiben lokal auf diesem Gerät und werden beim Start erneut geladen. Der Chrome Web Store und .crx-Dateien werden nicht unterstützt.</p>
+      </section>
+
+      <section class="card settings-section hidden" data-settings-section="about"><h2>Über SkyBrowser</h2>
         <div class="row"><div><div class="about-line"><b>SkyBrowser ${escapeHtml(state.version)}</b><br>Ein schneller, privater Browser auf Basis von Chromium.<br><span id="about-versions"></span></div><p class="row-desc" id="about-update-status" aria-live="polite">${escapeHtml(state.update.message)}</p></div><div class="row-control"><button class="btn" data-act="update-check" id="update-check">Auf Updates prüfen</button><button class="btn primary hidden" data-act="update-install" id="update-install">Jetzt neu starten &amp; installieren</button><button class="btn ghost" data-act="about-details">Details</button></div></div>
       </section>
     </div>`;
@@ -956,7 +979,27 @@
     if (page === 'history') loadHistory();
     if (page === 'bookmarks') renderBookmarksGrid();
     if (page === 'downloads') renderDownloadsPage();
-    if (page === 'settings') updateAbout();
+    if (page === 'settings') {
+      applySettingsCategory();
+      updateAbout();
+    }
+  }
+
+  function applySettingsCategory() {
+    if (ui.internalPage !== 'settings') return;
+    els.internal.querySelectorAll('[data-settings-section]').forEach((section) => {
+      section.classList.toggle('hidden', section.dataset.settingsSection !== ui.settingsCategory);
+    });
+    els.internal.querySelectorAll('.settings-nav-item').forEach((button) => {
+      button.classList.toggle('active', button.dataset.category === ui.settingsCategory);
+    });
+  }
+
+  function refreshExtensions() {
+    api.action('extensions-list').then((extensions) => {
+      state.extensions = Array.isArray(extensions) ? extensions : [];
+      if (ui.internalPage === 'settings') renderInternal(true);
+    });
   }
 
   function updatePageDynamic(page) {
@@ -1386,6 +1429,53 @@
       case 'bookmark-new':
         bookmarkModal();
         break;
+
+      case 'settings-category': {
+        ui.settingsCategory = element.dataset.category;
+        applySettingsCategory();
+        break;
+      }
+
+      case 'open-downloads':
+        api.action('open-internal', { page: 'downloads' });
+        break;
+
+      case 'page-zoom-in':
+        api.action('zoom', { delta: 0.5 });
+        break;
+      case 'page-zoom-out':
+        api.action('zoom', { delta: -0.5 });
+        break;
+      case 'page-zoom-reset':
+        api.action('zoom', { reset: true });
+        break;
+
+      case 'extension-add': {
+        const result = await api.action('extension-add');
+        if (result?.ok) toast(`„${result.name}“ wurde hinzugefügt`);
+        else if (result?.error) toast(result.error, 'error');
+        refreshExtensions();
+        break;
+      }
+
+      case 'extension-toggle': {
+        const enabled = element.dataset.enabled === 'true';
+        const result = await api.action('extension-toggle', { id: element.dataset.id, enabled });
+        if (result?.ok) toast(enabled ? 'Erweiterung aktiviert' : 'Erweiterung deaktiviert');
+        else if (result?.error) toast(result.error, 'error');
+        refreshExtensions();
+        break;
+      }
+
+      case 'extension-remove': {
+        const ok = await confirmModal('Erweiterung entfernen', 'Die Erweiterung wird deaktiviert und aus der lokalen Erweiterungsliste entfernt.', 'Entfernen');
+        if (ok) {
+          await api.action('extension-remove', { id: element.dataset.id });
+          toast('Erweiterung entfernt');
+          refreshExtensions();
+        }
+        break;
+      }
 
       case 'bookmark-edit': {
         const bookmark = state.bookmarks.find((item) => item.id === element.dataset.id);

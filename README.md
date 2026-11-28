@@ -27,6 +27,8 @@ Electron und Chromium werden nicht innerhalb einer laufenden Installation einzel
 - Startseite mit Uhr, Begrüßung, Suche, Schnellwahl-Kacheln und veränderbarem Hintergrund; standardmäßig ein CSS-Sternenhimmel, zusätzlich Nordlicht und schlicht dunkel.
 - Datenschutzfunktionen mit Filtern für bekannte Werbe-, Analyse- und Tracking-Domains, Schutz vor Drittanbieter-Cookies sowie Rückfragen zu sensiblen Website-Berechtigungen.
 - Medien benötigen eine Nutzeraktion, bevor sie starten dürfen; das ist keine Garantie gegen jede Webseitenlogik.
+- Die Einstellungen sind in SkyBrowser-Bereiche für Start & Suche, Darstellung, Datenschutz, Downloads, Bedienungshilfe, Systemdaten, Erweiterungen und Browser-Info gegliedert. Rechtschreibsprache und Seitenzoom lassen sich dort ebenfalls einstellen.
+- Erweiterungen können aus entpackten lokalen Chrome-Erweiterungsordnern geladen, deaktiviert, aktiviert und entfernt werden. Sie werden im normalen Browserprofil gespeichert und beim Start erneut geladen. Vor dem Laden zeigt SkyBrowser die deklarierten Berechtigungen an.
 - Lesezeichen, Verlauf, Downloads, Privatmodus, Seitensuche, Zoom, Drucken, Seite speichern und Tastenkürzel.
 
 **Hinweis zum Homelab:** Die Homelab-Ansicht ist eine private Link-Startseite, keine Unraid-API und keine Fernverwaltung. Sie öffnet eingetragene Webseiten und verändert keine Docker- oder VM-Einstellungen. Verwende für Fernzugriff bevorzugt VPN und HTTPS und speichere dort keine Passwörter oder API-Schlüssel.
@@ -40,6 +42,8 @@ Einstellungen, Lesezeichen, Verlauf und Sitzung werden lokal in `%APPDATA%\NickB
 - Installer und Updates sind mangels Windows-Code-Signaturzertifikat unsigniert; SmartScreen kann warnen und Windows erhält keine gleichwertige Herausgeberprüfung wie bei konsistent signierten Paketen.
 - Der CI-Build prüft Abhängigkeiten, JavaScript-Syntax und die Erzeugung des Installers. Das ist keine vollständige manuelle Funktionsprüfung; inkompatible Änderungen können trotz erfolgreichem Build Laufzeitprobleme verursachen.
 - Chromium aktualisiert sich nicht unabhängig. Sicherheitskorrekturen kommen mit einer neuen Electron-Version und einem neuen SkyBrowser-Release.
+- Electron unterstützt nur einen Teil der Chrome-Erweiterungs-APIs. Der Chrome Web Store und gepackte `.crx`-Dateien werden nicht unterstützt; einzelne Erweiterungen können deshalb ausfallen. Erweiterungen sind zusätzlicher ausführbarer Code und können abhängig von ihren Berechtigungen Webseiten lesen oder verändern. Installiere nur Erweiterungen aus Quellen, denen du vertraust.
+- SkyBrowser enthält derzeit keinen eigenen Passwortmanager, Chrome-Synchronisierung, Chrome-Datenimport oder generative KI-Funktionen. Eine Erweiterung kann manche Zusatzfunktionen bereitstellen, sofern sie mit Electron kompatibel ist; das wird nicht garantiert.
 - Die App und der Quellcode in diesem Repository sind unter MIT lizenziert. Abhängigkeiten unterliegen ihren jeweiligen Lizenzen.
 
 ## Quellcode und Entwicklung

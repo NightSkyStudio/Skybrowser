@@ -908,6 +908,19 @@ kbd {
 
 .about-line { font-size: 12.5px; color: var(--muted); line-height: 1.7; }
 .about-line b { color: var(--text); font-weight: 600; }
+.settings-nav { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 12px; margin: -8px 0 12px; scrollbar-width: thin; }
+.settings-nav-item { flex: none; min-height: 32px; padding: 0 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.settings-nav-item:hover { background: var(--hover); color: var(--text); }
+.settings-nav-item.active { background: var(--accent-soft); border-color: rgba(124, 131, 255, 0.4); color: var(--text); }
+.extension-note { margin: 10px 0 8px; max-width: 820px; }
+.extension-list { margin: 0 0 12px; }
+.extension-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border); }
+.extension-row .row-control { flex-wrap: wrap; }
+.extension-info { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.extension-info b { color: var(--text); font-size: 13px; font-weight: 550; overflow-wrap: anywhere; }
+.extension-info span { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.extension-empty { padding: 22px 12px; }
+.extension-add { margin: 0 0 12px; }
 
 /* switch */
 
