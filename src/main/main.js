@@ -173,7 +173,7 @@ function applyTheme() {
   }
 }
 
-function createBrowserWindow({ isPrivate = false, initialTabs = null, activeIndex = 0, initialSplitIndex = -1, splitSide = 'left', bounds = null, url = null } = {}) {
+function createBrowserWindow({ isPrivate = false, initialTabs = null, activeIndex = 0, initialSplitIndex = -1, splitSide = 'left', initialSnapLayout = 'single', initialSnapIndices = [], initialActivePaneIndex = 0, bounds = null, url = null } = {}) {
   const partition = isPrivate ? `private-${Date.now()}-${++privateSeq}` : null;
   const ses = isPrivate
     ? session.fromPartition(partition, { cache: false })
@@ -222,7 +222,7 @@ function createBrowserWindow({ isPrivate = false, initialTabs = null, activeInde
   const tabs = initialTabs || (url ? [{ url }] : null);
 
   win.webContents.once('did-finish-load', () => {
-    controller.init(tabs, activeIndex, initialSplitIndex, splitSide);
+    controller.init(tabs, activeIndex, initialSplitIndex, splitSide, initialSnapLayout, initialSnapIndices, initialActivePaneIndex);
   });
 
   win.once('ready-to-show', () => {
@@ -299,8 +299,11 @@ function saveAllSessions() {
         tab.internal ? { internal: tab.internal, pinned: !!tab.pinned } : { url: tab.url, pinned: !!tab.pinned }
       ),
       active: Math.max(0, controller.tabs.findIndex((tab) => tab.id === controller.activeId)),
-      splitIndex: controller.tabs.findIndex((tab) => tab.id === controller.splitTabId),
-      splitSide: controller.splitSide,
+      splitIndex: controller.snapLayout === 'two-columns' ? controller.tabs.findIndex((tab) => tab.id === controller.snapTabIds[1]) : -1,
+      splitSide: 'left',
+      snapLayout: controller.snapLayout,
+      snapIndices: controller.snapTabIds.map((id) => controller.tabs.findIndex((tab) => tab.id === id)).filter((index) => index >= 0),
+      activePaneIndex: controller.activePaneIndex,
       bounds: { ...controller.win.getNormalBounds(), maximized: controller.win.isMaximized() }
     });
   }
@@ -408,6 +411,9 @@ if (!gotLock) {
           activeIndex: entry.active || 0,
           initialSplitIndex: Number.isInteger(entry.splitIndex) ? entry.splitIndex : -1,
           splitSide: entry.splitSide,
+          initialSnapLayout: entry.snapLayout || 'single',
+          initialSnapIndices: Array.isArray(entry.snapIndices) ? entry.snapIndices : [],
+          initialActivePaneIndex: Number(entry.activePaneIndex) || 0,
           bounds: entry.bounds
         });
       });

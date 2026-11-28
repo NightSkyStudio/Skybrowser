@@ -20,9 +20,9 @@ Electron und Chromium werden nicht innerhalb einer laufenden Installation einzel
 
 ## Funktionen
 
-- Tabs öffnen, schließen, anheften, duplizieren, per Drag & Drop umsortieren oder auf einen anderen Tab ziehen, um zwei Webseiten nebeneinander zu teilen.
-- Sitzungen mit aktiven und angehefteten Tabs, geteilter Ansicht sowie Fenstergröße und -position lokal speichern und wiederherstellen.
-- RAM sparen: Nicht angeheftete Tabs außerhalb der geteilten Ansicht werden standardmäßig nach 15 Minuten im Hintergrund entladen; aktive, gerade ladende und hörbare Tabs bleiben geöffnet. In den Einstellungen sind 5, 15 oder 30 Minuten sowie „Aus“ wählbar. Beim Anklicken lädt ein entladener Tab neu. Ungespeicherte Eingaben und flüchtiger Seitenzustand können dabei verloren gehen.
+- Tabs öffnen, schließen, anheften, duplizieren und per Drag & Drop umsortieren. Über die Layout-Schaltfläche in der Symbolleiste lassen sich 2 Tabs nebeneinander oder übereinander sowie 4 Tabs (2 × 2) und 6 Tabs (3 × 2) in einem Fenster anordnen. Benötigt werden entsprechend viele geöffnete Webseiten-Tabs; angeordnet wird in Tab-Leisten-Reihenfolge, beginnend mit dem aktiven Tab.
+- Sitzungen mit aktiven und angehefteten Tabs, Snap-Layout sowie Fenstergröße und -position lokal speichern und wiederherstellen. Das Ziehen eines Tabs auf einen anderen behält weiterhin die schnelle Zwei-Spalten-Ansicht bei.
+- RAM sparen: Nicht angeheftete Tabs außerhalb der aktiven Ansicht werden standardmäßig nach 15 Minuten im Hintergrund entladen; aktive, in Snap-Kacheln angezeigte, gerade ladende und hörbare Tabs bleiben geöffnet. In den Einstellungen sind 5, 15 oder 30 Minuten sowie „Aus“ wählbar. Beim Anklicken lädt ein entladener Tab neu. Ungespeicherte Eingaben und flüchtiger Seitenzustand können dabei verloren gehen.
 - Homelab-Startseite mit privaten Links zu Unraid, Docker-Weboberflächen und VMs; die Ansicht kann normal oder hochkant und links oder rechts dargestellt werden.
 - Startseite mit Uhr, Begrüßung, Suche, Schnellwahl-Kacheln und veränderbarem Hintergrund; standardmäßig ein CSS-Sternenhimmel, zusätzlich Nordlicht und schlicht dunkel.
 - Datenschutzfunktionen mit Filtern für bekannte Werbe-, Analyse- und Tracking-Domains, Schutz vor Drittanbieter-Cookies sowie Rückfragen zu sensiblen Website-Berechtigungen.

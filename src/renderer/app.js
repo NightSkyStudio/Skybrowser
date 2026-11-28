@@ -198,6 +198,9 @@
   const state = {
     tabs: [],
     activeId: null,
+    snapLayout: 'single',
+    snapTabIds: [],
+    activePaneIndex: 0,
     settings: { ...DEFAULT_SETTINGS },
     bookmarks: [],
     downloads: [],
@@ -262,6 +265,7 @@
       siteIcon: $('site-icon'),
       bookmark: $('btn-bookmark'),
       downloads: $('btn-downloads'),
+      layout: $('btn-layout'),
       dlBadge: $('dl-badge'),
       menu: $('btn-menu'),
       bookmarksbar: $('bookmarksbar'),
@@ -289,6 +293,7 @@
     els.reload.innerHTML = icon('refresh', 18);
     els.home.innerHTML = icon('home', 18);
     els.bookmark.innerHTML = icon('star', 17);
+    els.layout.innerHTML = icon('split', 18);
     els.menu.innerHTML = icon('dots', 18);
     els.downloads.insertAdjacentHTML('afterbegin', icon('download', 18));
     els.findPrev.innerHTML = icon('chevron-up', 16);
@@ -333,6 +338,9 @@
     state.tabs = Array.isArray(next.tabs) ? next.tabs : [];
     state.activeId = next.activeId;
     state.splitTabId = next.splitTabId || null;
+    state.snapLayout = next.snapLayout || 'single';
+    state.snapTabIds = Array.isArray(next.snapTabIds) ? next.snapTabIds : [];
+    state.activePaneIndex = Number(next.activePaneIndex) || 0;
     state.settings = { ...DEFAULT_SETTINGS, ...(next.settings || {}) };
     state.bookmarks = Array.isArray(next.bookmarks) ? next.bookmarks : [];
     state.downloads = Array.isArray(next.downloads) ? next.downloads : [];
@@ -1543,6 +1551,11 @@
     els.menu.addEventListener('click', () => {
       const rect = els.menu.getBoundingClientRect();
       api.action('show-app-menu', { x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
+    });
+
+    els.layout.addEventListener('click', () => {
+      const rect = els.layout.getBoundingClientRect();
+      api.action('show-split-menu', { x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
     });
 
     els.siteIcon.addEventListener('click', () => {

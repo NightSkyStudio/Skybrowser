@@ -1,6 +1,6 @@
 {
   "name": "skybrowser",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "SkyBrowser – ein schneller, privater Desktop-Browser mit Tabs, Werbeblocker und Lesezeichen.",
   "main": "src/main/main.js",
   "author": "Nick",

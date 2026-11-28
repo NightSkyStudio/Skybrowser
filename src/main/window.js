@@ -13,6 +13,12 @@ const { searchUrl, SEARCH_ENGINES } = require('../shared/search');
 
 let tabSeq = 0;
 const DEFAULT_CHROME_HEIGHT = 128;
+const SNAP_LAYOUTS = Object.freeze({
+  'two-columns': { columns: 2, rows: 1, count: 2, label: '2 Tabs nebeneinander' },
+  'two-rows': { columns: 1, rows: 2, count: 2, label: '2 Tabs übereinander' },
+  'four-grid': { columns: 2, rows: 2, count: 4, label: '4 Tabs (2 × 2)' },
+  'six-grid': { columns: 3, rows: 2, count: 6, label: '6 Tabs (3 × 2)' }
+});
 
 const PERMISSION_LABELS = {
   media: 'Kamera und Mikrofon',
@@ -41,9 +47,10 @@ class BrowserController {
     this.tabs = [];
     this.activeId = null;
     this.currentView = null;
-    this.splitView = null;
-    this.splitTabId = null;
-    this.splitSide = 'left';
+    this.snapLayout = 'single';
+    this.snapTabIds = [];
+    this.activePaneIndex = 0;
+    this.layoutViews = [];
     this.attachedViews = new Set();
     this.chromeHeight = DEFAULT_CHROME_HEIGHT;
     this.footerHeight = 26;
@@ -99,8 +106,11 @@ class BrowserController {
         canGoForward: t.canGoForward
       })),
       activeId: this.activeId,
-      splitTabId: this.splitTabId,
-      splitSide: this.splitSide,
+      splitTabId: this.snapLayout === 'two-columns' ? this.snapTabIds[1] || null : null,
+      splitSide: 'left',
+      snapLayout: this.snapLayout,
+      snapTabIds: [...this.snapTabIds],
+      activePaneIndex: this.activePaneIndex,
       settings: this.settings,
       bookmarks: this.store.bookmarks,
       downloads: this.downloads ? this.downloads.getList() : [],
@@ -128,7 +138,7 @@ class BrowserController {
 
   /* ----------------------------------------------------------------- tabs */
 
-  init(initialTabs, activeIndex = 0, splitIndex = -1, splitSide = 'left') {
+  init(initialTabs, activeIndex = 0, splitIndex = -1, splitSide = 'left', initialSnapLayout = 'single', initialSnapIndices = [], initialActivePaneIndex = 0) {
     const list = Array.isArray(initialTabs) && initialTabs.length ? initialTabs : [{ internal: 'newtab' }];
     for (const item of list) {
       this.createTab({
@@ -143,12 +153,28 @@ class BrowserController {
     this.tabs.sort((a, b) => Number(b.pinned) - Number(a.pinned));
     const tab = this.tabs[Math.min(Math.max(0, activeIndex), this.tabs.length - 1)] || this.tabs[0];
     if (tab) this.activateTab(tab, true);
-    const secondary = this.tabs[Number(splitIndex)];
-    if (secondary && tab && secondary.id !== tab.id && !secondary.internal) {
-      this.splitTabId = secondary.id;
-      this.splitSide = splitSide === 'right' ? 'right' : 'left';
-      if (!secondary.view && secondary.url) this.navigateTab(secondary, secondary.url);
+    const layout = SNAP_LAYOUTS[initialSnapLayout];
+    const restoredTabs = layout && Array.isArray(initialSnapIndices)
+      ? initialSnapIndices.map((index) => this.tabs[Number(index)]).filter((item) => item && !item.internal && item.url).slice(0, layout.count)
+      : [];
+    if (layout && restoredTabs.length === layout.count) {
+      this.snapLayout = initialSnapLayout;
+      this.snapTabIds = restoredTabs.map((item) => item.id);
+      this.activePaneIndex = Math.max(0, Math.min(Number(initialActivePaneIndex) || 0, this.snapTabIds.length - 1));
+      if (!this.snapTabIds.includes(this.activeId)) this.activeId = this.snapTabIds[this.activePaneIndex];
+      for (const item of restoredTabs) {
+        if (!item.view) this.navigateTab(item, item.url);
+      }
       this.attachActiveView();
+    } else {
+      const secondary = this.tabs[Number(splitIndex)];
+      if (secondary && tab && secondary.id !== tab.id && !secondary.internal) {
+        this.snapLayout = 'two-columns';
+        this.snapTabIds = splitSide === 'right' ? [secondary.id, tab.id] : [tab.id, secondary.id];
+        this.activePaneIndex = this.snapTabIds.indexOf(tab.id);
+        if (!secondary.view && secondary.url) this.navigateTab(secondary, secondary.url);
+        this.attachActiveView();
+      }
     }
     this.emitState();
   }
@@ -200,6 +226,36 @@ class BrowserController {
   activateTab(tab, silent = false) {
     if (!tab) return;
     const previous = this.activeTab;
+    if (this.snapLayout !== 'single' && !tab.internal && tab.url) {
+      let paneIndex = this.snapTabIds.indexOf(tab.id);
+      if (paneIndex === -1) {
+        paneIndex = Math.max(0, Math.min(this.activePaneIndex, this.snapTabIds.length - 1));
+        const replaced = this.tabs.find((item) => item.id === this.snapTabIds[paneIndex]);
+        if (replaced && replaced.id !== tab.id) replaced.backgroundedAt = Date.now();
+        this.snapTabIds[paneIndex] = tab.id;
+      }
+      if (previous && previous.id !== tab.id) previous.backgroundedAt = Date.now();
+      this.activePaneIndex = paneIndex;
+      this.activeId = tab.id;
+      tab.backgroundedAt = null;
+      tab.sleeping = false;
+      if (!tab.view) {
+        this.navigateTab(tab, tab.url);
+        return;
+      }
+      this.attachActiveView();
+      tab.view.webContents.focus();
+      if (!silent) {
+        this.emitState();
+        this.opts.scheduleSessionSave?.();
+      }
+      return;
+    }
+    if (this.snapLayout !== 'single') {
+      this.snapLayout = 'single';
+      this.snapTabIds = [];
+      this.activePaneIndex = 0;
+    }
     if (previous && previous.id !== tab.id) previous.backgroundedAt = Date.now();
     this.activeId = tab.id;
     tab.backgroundedAt = null;
@@ -238,7 +294,7 @@ class BrowserController {
     const cutoff = Date.now() - minutes * 60_000;
     let changed = false;
     for (const tab of this.tabs) {
-      if (!tab.view || tab.internal || tab.pinned || tab.id === this.activeId || tab.id === this.splitTabId) continue;
+      if (!tab.view || tab.internal || tab.pinned || tab.id === this.activeId || this.snapTabIds.includes(tab.id)) continue;
       if (tab.audible || tab.loading || !tab.backgroundedAt || tab.backgroundedAt > cutoff) continue;
       const wc = tab.view.webContents;
       if (wc && !wc.isDestroyed() && typeof wc.isCurrentlyAudible === 'function' && wc.isCurrentlyAudible()) continue;
@@ -272,7 +328,24 @@ class BrowserController {
     }
 
     this.tabs.splice(index, 1);
-    if (this.splitTabId === tab.id || this.activeId === tab.id) this.splitTabId = null;
+    const paneIndex = this.snapTabIds.indexOf(tab.id);
+    if (paneIndex !== -1) {
+      this.snapTabIds.splice(paneIndex, 1);
+      const layout = SNAP_LAYOUTS[this.snapLayout];
+      const replacements = this.tabs.filter((item) => !item.internal && item.url && !this.snapTabIds.includes(item.id));
+      while (layout && this.snapTabIds.length < layout.count && replacements.length) {
+        this.snapTabIds.push(replacements.shift().id);
+      }
+      if (layout && this.snapTabIds.length < layout.count) {
+        const count = this.snapTabIds.length;
+        this.snapLayout = count >= 4 ? 'four-grid' : count >= 2 ? 'two-columns' : 'single';
+        if (this.snapLayout === 'four-grid') this.snapTabIds = this.snapTabIds.slice(0, 4);
+        else if (this.snapLayout === 'two-columns') this.snapTabIds = this.snapTabIds.slice(0, 2);
+        else this.snapTabIds = [];
+      }
+      if (paneIndex < this.activePaneIndex) this.activePaneIndex -= 1;
+      this.activePaneIndex = Math.max(0, Math.min(this.activePaneIndex, this.snapTabIds.length - 1));
+    }
     this.destroyTab(tab);
 
     if (this.activeId === tab.id) {
@@ -298,11 +371,12 @@ class BrowserController {
     for (const tab of [...this.tabs]) {
       if (tab.id !== keep.id && !tab.pinned) {
         this.tabs.splice(this.tabs.indexOf(tab), 1);
-        if (this.splitTabId === tab.id) this.splitTabId = null;
         this.destroyTab(tab);
       }
     }
-    this.splitTabId = null;
+    this.snapLayout = 'single';
+    this.snapTabIds = [];
+    this.activePaneIndex = 0;
     this.activateTab(keep);
   }
 
@@ -394,6 +468,19 @@ class BrowserController {
     }
 
     wc.setWindowOpenHandler((details) => this.handleWindowOpen(tab, details));
+
+    wc.on('focus', () => {
+      if (this.snapLayout === 'single') return;
+      const paneIndex = this.snapTabIds.indexOf(tab.id);
+      if (paneIndex === -1 || this.activeId === tab.id) return;
+      const previous = this.activeTab;
+      if (previous) previous.backgroundedAt = Date.now();
+      this.activeId = tab.id;
+      this.activePaneIndex = paneIndex;
+      tab.backgroundedAt = null;
+      this.emitState();
+      this.opts.scheduleSessionSave?.();
+    });
 
     wc.on('did-start-loading', () => {
       tab.loading = true;
@@ -554,9 +641,10 @@ class BrowserController {
   attachActiveView() {
     const tab = this.activeTab;
     const primary = tab && tab.view ? tab.view : null;
-    const secondaryTab = this.tabs.find((item) => item.id === this.splitTabId);
-    const secondary = secondaryTab && secondaryTab.view ? secondaryTab.view : null;
-    const desired = new Set([primary, secondary].filter(Boolean));
+    const paneTabs = this.snapLayout === 'single'
+      ? [tab].filter(Boolean)
+      : this.snapTabIds.map((id) => this.tabs.find((item) => item.id === id)).filter((item) => item && item.view);
+    const desired = new Set(paneTabs.map((item) => item.view).filter(Boolean));
     for (const view of [...this.attachedViews]) {
       if (!desired.has(view)) {
         try { this.win.contentView.removeChildView(view); } catch { /* ignore */ }
@@ -569,7 +657,7 @@ class BrowserController {
       }
     }
     this.currentView = primary;
-    this.splitView = secondary && secondary !== primary ? secondary : null;
+    this.layoutViews = paneTabs.map((item) => item.view).filter(Boolean);
     this.layout();
   }
 
@@ -580,20 +668,67 @@ class BrowserController {
     const footer = Math.max(0, Math.round(this.footerHeight));
     const y = top;
     const contentHeight = Math.max(0, height - top - footer);
-    if (this.splitView && this.currentView) {
+    const config = SNAP_LAYOUTS[this.snapLayout];
+    if (config && this.layoutViews.length) {
       const gap = 4;
-      const leftWidth = Math.floor((width - gap) / 2);
-      const rightWidth = Math.max(0, width - leftWidth - gap);
-      if (this.splitSide === 'right') {
-        this.splitView.setBounds({ x: 0, y, width: Math.max(0, leftWidth), height: contentHeight });
-        this.currentView.setBounds({ x: leftWidth + gap, y, width: rightWidth, height: contentHeight });
-      } else {
-        this.currentView.setBounds({ x: 0, y, width: Math.max(0, leftWidth), height: contentHeight });
-        this.splitView.setBounds({ x: leftWidth + gap, y, width: rightWidth, height: contentHeight });
-      }
+      const cellWidth = Math.max(0, Math.floor((width - gap * (config.columns - 1)) / config.columns));
+      const cellHeight = Math.max(0, Math.floor((contentHeight - gap * (config.rows - 1)) / config.rows));
+      this.layoutViews.forEach((view, index) => {
+        const column = index % config.columns;
+        const row = Math.floor(index / config.columns);
+        const x = column * (cellWidth + gap);
+        const cellY = y + row * (cellHeight + gap);
+        view.setBounds({
+          x,
+          y: cellY,
+          width: column === config.columns - 1 ? Math.max(0, width - x) : cellWidth,
+          height: row === config.rows - 1 ? Math.max(0, y + contentHeight - cellY) : cellHeight
+        });
+      });
     } else if (this.currentView) {
       this.currentView.setBounds({ x: 0, y, width: Math.max(0, width), height: contentHeight });
     }
+  }
+
+  setSnapLayout(layoutKey) {
+    if (layoutKey === 'single') {
+      this.snapLayout = 'single';
+      this.snapTabIds = [];
+      this.activePaneIndex = 0;
+      this.attachActiveView();
+      this.emitState();
+      this.opts.scheduleSessionSave?.();
+      return true;
+    }
+    const layout = SNAP_LAYOUTS[layoutKey];
+    if (!layout) return false;
+    const active = this.activeTab;
+    const candidates = [active, ...this.tabs.filter((item) => item.id !== this.activeId)]
+      .filter((item) => item && !item.internal && item.url);
+    if (candidates.length < layout.count) {
+      this.toast(`Für dieses Layout brauchst du ${layout.count} geöffnete Webseiten-Tabs.`);
+      return false;
+    }
+    const selected = candidates.slice(0, layout.count);
+    for (const oldId of this.snapTabIds) {
+      if (!selected.some((item) => item.id === oldId)) {
+        const oldTab = this.tabs.find((item) => item.id === oldId);
+        if (oldTab) oldTab.backgroundedAt = Date.now();
+      }
+    }
+    this.snapLayout = layoutKey;
+    this.snapTabIds = selected.map((item) => item.id);
+    this.activePaneIndex = 0;
+    this.activeId = selected[0].id;
+    for (const item of selected) {
+      item.backgroundedAt = null;
+      item.sleeping = false;
+      if (!item.view) this.navigateTab(item, item.url);
+    }
+    this.attachActiveView();
+    this.emitState();
+    this.opts.scheduleSessionSave?.();
+    return true;
   }
 
   splitWithTab(id, sourceId = null, side = 'left') {
@@ -606,29 +741,24 @@ class BrowserController {
     }
     const previous = this.activeTab;
     if (previous && previous.id !== active.id) previous.backgroundedAt = Date.now();
-    const previousSplit = this.tabs.find((item) => item.id === this.splitTabId && item.id !== tab.id);
-    if (previousSplit) previousSplit.backgroundedAt = Date.now();
     this.activeId = active.id;
     active.backgroundedAt = null;
     active.sleeping = false;
-    tab.backgroundedAt = Date.now();
+    tab.backgroundedAt = null;
     tab.sleeping = false;
     if (!active.view && active.url) this.navigateTab(active, active.url);
     if (!tab.view && tab.url) this.navigateTab(tab, tab.url);
-    this.splitTabId = tab.id;
-    this.splitSide = side === 'right' ? 'right' : 'left';
+    this.snapLayout = 'two-columns';
+    this.snapTabIds = side === 'right' ? [tab.id, active.id] : [active.id, tab.id];
+    this.activePaneIndex = this.snapTabIds.indexOf(active.id);
     this.attachActiveView();
     this.emitState();
+    this.opts.scheduleSessionSave?.();
     return true;
   }
 
   closeSplit() {
-    const previouslySplit = this.tabs.find((tab) => tab.id === this.splitTabId);
-    if (previouslySplit) previouslySplit.backgroundedAt = Date.now();
-    this.splitTabId = null;
-    this.splitSide = 'left';
-    this.attachActiveView();
-    this.emitState();
+    return this.setSnapLayout('single');
   }
 
 
@@ -1114,13 +1244,19 @@ class BrowserController {
   }
 
   showSplitMenu(msg) {
-    const choices = this.tabs.filter((tab) => tab.id !== this.activeId && !tab.internal && tab.view);
+    const pageCount = this.tabs.filter((tab) => !tab.internal && tab.url).length;
     const template = [
-      { label: 'Zwei Webseiten nebeneinander', enabled: choices.length > 0 },
+      { label: 'Ein Tab', type: 'radio', checked: this.snapLayout === 'single', click: () => this.setSnapLayout('single') },
       { type: 'separator' },
-      ...choices.map((tab) => ({ label: tab.title || tab.url || 'Webseite', type: 'radio', checked: tab.id === this.splitTabId, click: () => this.splitWithTab(tab.id) })),
+      ...Object.entries(SNAP_LAYOUTS).map(([key, layout]) => ({
+        label: layout.label,
+        type: 'radio',
+        checked: this.snapLayout === key,
+        enabled: pageCount >= layout.count,
+        click: () => this.setSnapLayout(key)
+      })),
       { type: 'separator' },
-      { label: 'Geteilte Ansicht schließen', enabled: !!this.splitTabId, click: () => this.closeSplit() }
+      { label: 'Hinweis: Tabs werden in ihrer Leisten-Reihenfolge angeordnet.', enabled: false }
     ];
     Menu.buildFromTemplate(template).popup({ window: this.win, x: Math.round(msg.x || 0), y: Math.round(msg.y || 0) });
   }
@@ -1134,7 +1270,7 @@ class BrowserController {
       { label: 'Neu laden', enabled: !tab.internal, click: () => this.reload(false) },
       { label: 'Tab duplizieren', click: () => this.duplicateTab(tab.id) },
       { type: 'separator' },
-      { label: 'Geteilte Ansicht schließen', enabled: !!this.splitTabId, click: () => this.closeSplit() },
+      { label: 'Snap-Layout beenden', enabled: this.snapLayout !== 'single', click: () => this.closeSplit() },
       { type: 'separator' },
       { label: 'Andere Tabs schließen', enabled: this.tabs.length > 1, click: () => this.closeOtherTabs(tab.id) },
       { label: 'Tab schließen', accelerator: 'CmdOrCtrl+W', enabled: !tab.pinned, click: () => this.closeTab(tab.id) }
