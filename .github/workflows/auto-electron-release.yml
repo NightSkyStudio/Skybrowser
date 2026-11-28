@@ -104,8 +104,8 @@ jobs:
         shell: pwsh
         run: |
           $pkg = Get-Content package.json -Raw | ConvertFrom-Json
-          $lock = Get-Content package-lock.json -Raw | ConvertFrom-Json
-          $electronVersion = $lock.packages.'node_modules/electron'.version
+          $lock = Get-Content package-lock.json -Raw | ConvertFrom-Json -AsHashtable
+          $electronVersion = $lock['packages']['node_modules/electron']['version']
           if ($electronVersion -ne $env:LATEST_ELECTRON) {
             throw "Lockfile Electron $electronVersion does not match expected $env:LATEST_ELECTRON."
           }
