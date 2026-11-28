@@ -137,7 +137,7 @@
     searchEngine: 'duckduckgo',
     homepage: 'https://www.google.com',
     startup: 'restore',
-    userName: 'Nick',
+    tabSleepMinutes: 15,
     blockAds: true,
     blockThirdPartyCookies: true,
     showBookmarksBar: true,
@@ -466,6 +466,7 @@
       el.classList.toggle('active', tab.id === state.activeId);
       el.classList.toggle('loading', !!tab.loading);
       el.classList.toggle('pinned', !!tab.pinned);
+      el.classList.toggle('sleeping', !!tab.sleeping);
       const pinButton = el.querySelector('.tab-pin');
       pinButton.title = tab.pinned ? 'Tab lösen' : 'Tab anheften';
       pinButton.classList.toggle('active', !!tab.pinned);
@@ -474,7 +475,7 @@
       const label = el.querySelector('.tab-label');
       const title = tab.title || 'Neuer Tab';
       if (label.textContent !== title) label.textContent = title;
-      el.title = tab.url ? `${title}\n${tab.url}` : title;
+      el.title = tab.sleeping ? `${title}\nTab schläft – beim Anklicken wird die Seite neu geladen.` : tab.url ? `${title}\n${tab.url}` : title;
 
       const fav = el.querySelector('.tab-fav');
       const favKey = tab.internal ? `i:${tab.internal}` : tab.favicon ? `f:${tab.favicon}` : `l:${tab.url}`;
@@ -797,7 +798,6 @@
   }
 
   function newtabHTML() {
-    const name = state.settings.userName || 'Nick';
     const links = getQuickLinks();
     const background = ['stars', 'aurora', 'plain'].includes(state.settings.newTabBackground) ? state.settings.newTabBackground : 'stars';
     return `<div class="nt" data-background="${background}">
@@ -805,7 +805,7 @@
       <div class="nt-glow secondary"></div>
       <div class="nt-wrap">
         <div class="nt-clock" id="nt-clock">${timeString()}</div>
-        <h1 class="nt-title">${greeting()}, ${escapeHtml(name)}</h1>
+        <h1 class="nt-title">${greeting()}</h1>
         <p class="nt-sub">${state.isPrivate ? 'Privater Modus – besuchte Seiten werden nicht im Verlauf gespeichert.' : 'Was möchtest du heute entdecken?'}</p>
         <form class="nt-search" id="nt-search-form" autocomplete="off">
           <span class="search-ic">${icon('search', 20)}</span>
@@ -908,7 +908,7 @@
           <option value="homepage" ${settings.startup === 'homepage' ? 'selected' : ''}>Startseite</option>
           <option value="restore" ${settings.startup === 'restore' ? 'selected' : ''}>Zuletzt geöffnete Tabs</option>
         </select></div></div>
-        <div class="row"><div><div class="row-label">Dein Name</div><p class="row-desc">Damit wirst du auf der neuen Tab-Seite begrüßt.</p></div><div class="row-control"><input class="text-input" data-setting="userName" value="${escapeAttr(settings.userName)}" maxlength="40"></div></div>
+        <div class="row"><div><div class="row-label">RAM sparen</div><p class="row-desc">Entlädt inaktive Tabs nach der gewählten Zeit. Aktive, ladende, angeheftete, geteilte oder hörbare Tabs bleiben geöffnet. Beim Öffnen lädt die Seite neu; ungespeicherte Eingaben oder flüchtiger Seitenzustand können verloren gehen.</p></div><div class="row-control"><select class="select" data-setting="tabSleepMinutes"><option value="5" ${Number(settings.tabSleepMinutes) === 5 ? 'selected' : ''}>5 Minuten</option><option value="15" ${Number(settings.tabSleepMinutes) === 15 ? 'selected' : ''}>15 Minuten</option><option value="30" ${Number(settings.tabSleepMinutes) === 30 ? 'selected' : ''}>30 Minuten</option><option value="0" ${Number(settings.tabSleepMinutes) === 0 ? 'selected' : ''}>Aus</option></select></div></div>
       </section>
 
       <section class="card"><h2>Darstellung</h2>
@@ -1367,7 +1367,7 @@
       api.action('settings-set', { patch: { [key]: value } });
       if (key === 'theme') document.body.dataset.theme = resolveTheme();
       if (key === 'showBookmarksBar') render();
-      if (['userName', 'newTabBackground'].includes(key) && ui.internalPage === 'newtab') renderInternal(true);
+      if (key === 'newTabBackground' && ui.internalPage === 'newtab') renderInternal(true);
       if (['homelabBaseUrl', 'homelabLayout', 'homelabSide'].includes(key) && ui.internalPage === 'homelab') renderInternal(true);
       toast('Einstellung gespeichert');
     });

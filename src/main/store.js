@@ -8,7 +8,7 @@ const DEFAULT_SETTINGS = {
   searchEngine: 'duckduckgo',
   homepage: 'https://www.google.com',
   startup: 'restore',
-  userName: 'Nick',
+  tabSleepMinutes: 15,
   blockAds: true,
   blockThirdPartyCookies: true,
   showBookmarksBar: true,
@@ -47,7 +47,11 @@ class Store {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
         if (parsed.settings && typeof parsed.settings === 'object') {
-          this.data.settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
+          const settings = { ...parsed.settings };
+          const hadLegacyUserName = Object.hasOwn(settings, 'userName');
+          delete settings.userName;
+          this.data.settings = { ...DEFAULT_SETTINGS, ...settings };
+          if (hadLegacyUserName) this.scheduleSave();
           if (this.data.settings.startup === 'newtab') this.data.settings.startup = 'restore';
         }
         if (Array.isArray(parsed.bookmarks)) {

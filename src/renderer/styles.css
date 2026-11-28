@@ -141,6 +141,8 @@ input, select { font-family: inherit; }
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--border);
 }
+.tab.sleeping .tab-fav { opacity: 0.6; filter: grayscale(1); }
+.tab.sleeping .tab-label { font-style: italic; }
 
 .tab.active::before {
   content: "";

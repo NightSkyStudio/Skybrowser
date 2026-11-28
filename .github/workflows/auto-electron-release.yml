@@ -163,7 +163,7 @@ jobs:
           $installer = "release/SkyBrowser-Setup-$version.exe"
           $blockmap = "$installer.blockmap"
           $assets = @($installer, 'release/latest.yml', $blockmap, 'release/SHA256SUMS.txt')
-          $notes = "Automatisches Sicherheitsupdate mit Electron $electronVersion für Windows x64. Der Installer ist unsigniert; Windows SmartScreen kann warnen."
+          $notes = "SkyBrowser $version für Windows x64 mit Electron $electronVersion. Der Installer ist unsigniert; Windows SmartScreen kann warnen."
 
           & gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
           $releaseExists = ($LASTEXITCODE -eq 0)

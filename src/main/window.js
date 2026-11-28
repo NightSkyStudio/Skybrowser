@@ -51,6 +51,8 @@ class BrowserController {
     this.zoomLevel = 0;
     this.findText = '';
     this.destroyed = false;
+    this.memorySaverTimer = setInterval(() => this.sleepInactiveTabs(), 60_000);
+    this.memorySaverTimer.unref?.();
 
     win.on('resize', () => this.layout());
     win.on('maximize', () => this.layout());
@@ -91,6 +93,7 @@ class BrowserController {
         loading: t.loading,
         internal: t.internal,
         audible: !!t.audible,
+        sleeping: !!t.sleeping,
         pinned: !!t.pinned,
         canGoBack: t.canGoBack,
         canGoForward: t.canGoForward
@@ -162,6 +165,8 @@ class BrowserController {
       canGoBack: false,
       canGoForward: false,
       audible: false,
+      sleeping: false,
+      backgroundedAt: background ? Date.now() : null,
       pinned: !!pinned,
       zoomLevel: this.zoomLevel
     };
@@ -194,7 +199,11 @@ class BrowserController {
 
   activateTab(tab, silent = false) {
     if (!tab) return;
+    const previous = this.activeTab;
+    if (previous && previous.id !== tab.id) previous.backgroundedAt = Date.now();
     this.activeId = tab.id;
+    tab.backgroundedAt = null;
+    tab.sleeping = false;
     if (!tab.internal && tab.url && !tab.view) {
       this.navigateTab(tab, tab.url);
       return;
@@ -214,6 +223,38 @@ class BrowserController {
   activateTabById(id) {
     const tab = this.tabs.find((t) => t.id === Number(id));
     if (tab) this.activateTab(tab);
+  }
+
+  getTabSleepMinutes() {
+    const minutes = Number(this.settings.tabSleepMinutes);
+    return [0, 5, 15, 30].includes(minutes) ? minutes : 15;
+  }
+
+  sleepInactiveTabs() {
+    if (this.destroyed) return;
+    const minutes = this.getTabSleepMinutes();
+    if (minutes <= 0) return;
+
+    const cutoff = Date.now() - minutes * 60_000;
+    let changed = false;
+    for (const tab of this.tabs) {
+      if (!tab.view || tab.internal || tab.pinned || tab.id === this.activeId || tab.id === this.splitTabId) continue;
+      if (tab.audible || tab.loading || !tab.backgroundedAt || tab.backgroundedAt > cutoff) continue;
+      const wc = tab.view.webContents;
+      if (wc && !wc.isDestroyed() && typeof wc.isCurrentlyAudible === 'function' && wc.isCurrentlyAudible()) continue;
+
+      tab.sleeping = true;
+      this.destroyTab(tab);
+      tab.loading = false;
+      tab.canGoBack = false;
+      tab.canGoForward = false;
+      changed = true;
+    }
+
+    if (changed) {
+      this.emitState();
+      this.opts.scheduleSessionSave?.();
+    }
   }
 
   closeTab(id) {
@@ -237,8 +278,7 @@ class BrowserController {
     if (this.activeId === tab.id) {
       const next = this.tabs[Math.min(index, this.tabs.length - 1)];
       if (next) {
-        this.activeId = next.id;
-        this.attachActiveView();
+        this.activateTab(next, true);
         if (next.internal) this.win.webContents.focus();
         else next.view?.webContents.focus();
       } else {
@@ -446,6 +486,10 @@ class BrowserController {
     });
 
     wc.on('will-prevent-unload', (event) => {
+      if (tab.sleeping) {
+        event.preventDefault();
+        return;
+      }
       const choice = dialog.showMessageBoxSync(this.win, {
         type: 'question',
         buttons: ['Bleiben', 'Seite verlassen'],
@@ -560,7 +604,15 @@ class BrowserController {
       this.toast('Für die geteilte Ansicht müssen beide Tabs Webseiten geöffnet haben.');
       return false;
     }
+    const previous = this.activeTab;
+    if (previous && previous.id !== active.id) previous.backgroundedAt = Date.now();
+    const previousSplit = this.tabs.find((item) => item.id === this.splitTabId && item.id !== tab.id);
+    if (previousSplit) previousSplit.backgroundedAt = Date.now();
     this.activeId = active.id;
+    active.backgroundedAt = null;
+    active.sleeping = false;
+    tab.backgroundedAt = Date.now();
+    tab.sleeping = false;
     if (!active.view && active.url) this.navigateTab(active, active.url);
     if (!tab.view && tab.url) this.navigateTab(tab, tab.url);
     this.splitTabId = tab.id;
@@ -571,6 +623,8 @@ class BrowserController {
   }
 
   closeSplit() {
+    const previouslySplit = this.tabs.find((tab) => tab.id === this.splitTabId);
+    if (previouslySplit) previouslySplit.backgroundedAt = Date.now();
     this.splitTabId = null;
     this.splitSide = 'left';
     this.attachActiveView();
@@ -582,6 +636,7 @@ class BrowserController {
 
   navigateTab(tab, input) {
     if (!tab) return;
+    tab.sleeping = false;
     const raw = String(input || '').trim();
     if (!raw) return;
 
@@ -1435,6 +1490,7 @@ class BrowserController {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
+    if (this.memorySaverTimer) clearInterval(this.memorySaverTimer);
     for (const tab of this.tabs) {
       if (tab.view) {
         try {
