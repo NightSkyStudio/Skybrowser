@@ -4,13 +4,15 @@ SkyBrowser ist ein schlanker Desktop-Browser für Windows 10/11 (64 Bit), mit de
 
 ## Download und Installation
 
-Die aktuelle Windows-Ausgabe findest du auf der [GitHub-Releases-Seite](https://github.com/NickRostie/Skybrowser/releases/latest). Lade dort den Installer `SkyBrowser-Setup-<Version>.exe` herunter, doppelklicke ihn und folge den Installationsschritten. Die Installation ist pro Benutzer vorgesehen und benötigt normalerweise keine Administratorfreigabe.
+Die aktuelle Windows-Ausgabe findest du auf der [GitHub-Releases-Seite](https://github.com/NightSkyStudio/Skybrowser/releases/latest). Lade dort den Installer `SkyBrowser-Setup-<Version>.exe` herunter, doppelklicke ihn und folge den Installationsschritten. Die Installation ist pro Benutzer vorgesehen und benötigt normalerweise keine Administratorfreigabe.
 
 Der Installer ist nicht code-signiert. Windows kann deshalb eine SmartScreen-Warnung anzeigen. Zu jedem Release gehört eine `SHA256SUMS.txt`, mit der sich der Installer prüfen lässt.
 
 ## Automatische Updates
 
 Eine installierte SkyBrowser-Version sucht etwa 12 Sekunden nach dem Start und danach alle 12 Stunden nach einem Update. Ist eines verfügbar, wird es im Hintergrund heruntergeladen und beim Beenden oder nächsten Neustart installiert. Die Prüfung läuft nur, während SkyBrowser geöffnet ist.
+
+Neue Builds verwenden `NightSkyStudio/Skybrowser` als Update-Ziel. Bereits installierte ältere Versionen erreichen ihre Updates über GitHubs Weiterleitung von der bisherigen Repository-Adresse.
 
 GitHub Actions kontrolliert täglich die neueste stabile Electron-Version. Sobald eine neuere stabile Version verfügbar ist, aktualisiert der Workflow die Electron-Abhängigkeit, erhöht die SkyBrowser-Patchversion, führt den vollständigen npm-Sicherheitsaudit und JavaScript-Syntaxprüfungen aus und baut den Windows-Installer. Nur bei erfolgreichen Prüfungen wird der Versionsstand auf `main` gespeichert und ein öffentliches Release mit Installer, `latest.yml`, Blockmap und SHA-256-Manifest veröffentlicht. Der installierte Browser kann dieses vollständige Release anschließend automatisch beziehen.
 

@@ -2,7 +2,7 @@
 
 const packageJson = require('./package.json');
 const config = { ...packageJson.build };
-const owner = process.env.NB_GITHUB_OWNER || 'NickRostie';
+const owner = process.env.NB_GITHUB_OWNER || 'NightSkyStudio';
 const repo = process.env.NB_GITHUB_REPO || 'Skybrowser';
 const feedUrl = process.env.NB_UPDATE_URL;
 

@@ -8,7 +8,7 @@ const packageJson = JSON.parse(readFileSync(path.join(root, 'package.json'), 'ut
 const lock = JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
 const currentElectron = lock.packages?.['node_modules/electron']?.version;
 const appVersion = packageJson.version;
-const repo = process.env.GITHUB_REPOSITORY || 'NickRostie/Skybrowser';
+const repo = process.env.GITHUB_REPOSITORY || 'NightSkyStudio/Skybrowser';
 
 function parseStable(version, label) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
