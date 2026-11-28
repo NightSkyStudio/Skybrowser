@@ -1,22 +1,20 @@
-# SkyBrowser 1.4.0
+# SkyBrowser
 
-SkyBrowser ist ein schlanker Desktop-Browser für Windows 10/11 (64 Bit), mit deutscher Oberfläche, Tabs, Werbe- und Trackerblocker, Privatmodus und lokaler Datenhaltung. Die Windows-Ausgabe basiert auf Electron 45.5.0 mit Chromium 156 und wird als NSIS-Installer verteilt.
+SkyBrowser ist ein schlanker Desktop-Browser für Windows 10/11 (64 Bit), mit deutscher Oberfläche, Tabs, Werbe- und Trackerblocker, Privatmodus und lokaler Datenhaltung. Er basiert auf Electron und wird als NSIS-x64-Installer verteilt.
 
 ## Download und Installation
 
-Die verfügbaren Installer und Update-Dateien stehen auf der [GitHub-Releases-Seite](https://github.com/NickRostie/Skybrowser/releases/latest).
+Die aktuelle Windows-Ausgabe findest du auf der [GitHub-Releases-Seite](https://github.com/NickRostie/Skybrowser/releases/latest). Lade dort den Installer `SkyBrowser-Setup-<Version>.exe` herunter, doppelklicke ihn und folge den Installationsschritten. Die Installation ist pro Benutzer vorgesehen und benötigt normalerweise keine Administratorfreigabe.
 
-1. Lade dort `SkyBrowser-Setup-1.4.0.exe` herunter.
-2. Doppelklicke die EXE und folge den Installationsschritten. Die Installation ist pro Benutzer vorgesehen und benötigt normalerweise keine Administratorfreigabe.
-3. Der Installer ist nicht code-signiert. Windows kann deshalb eine SmartScreen-Warnung anzeigen. Prüfe bei Bedarf die SHA-256-Prüfsumme unten.
-
-Wer eine frühere NickBrowser-1.3.0-Testausgabe oder die portable 1.2.0-Ausgabe verwendet, muss 1.4.0 einmal manuell installieren. Sitzung, Lesezeichen und Einstellungen bleiben im bisherigen Profilordner erhalten.
+Der Installer ist nicht code-signiert. Windows kann deshalb eine SmartScreen-Warnung anzeigen. Zu jedem Release gehört eine `SHA256SUMS.txt`, mit der sich der Installer prüfen lässt.
 
 ## Automatische Updates
 
-Der Installer enthält `electron-updater` mit GitHub als Update-Provider für [`NickRostie/Skybrowser`](https://github.com/NickRostie/Skybrowser). SkyBrowser prüft nach dem Start und danach etwa alle 12 Stunden auf Updates. Verfügbare Updates werden im Hintergrund heruntergeladen und beim Beenden beziehungsweise nächsten Neustart installiert. Unter **Einstellungen → Über SkyBrowser** kann manuell geprüft oder ein heruntergeladenes Update sofort installiert werden.
+Eine installierte SkyBrowser-Version sucht etwa 12 Sekunden nach dem Start und danach alle 12 Stunden nach einem Update. Ist eines verfügbar, wird es im Hintergrund heruntergeladen und beim Beenden oder nächsten Neustart installiert. Die Prüfung läuft nur, während SkyBrowser geöffnet ist.
 
-Für automatische Updates müssen die Releases die zugehörige `latest.yml`, den Installer und die Blockmap enthalten. Die Blockmap und `latest.yml` werden deshalb neben dem Installer als Release-Assets bereitgestellt. Der Updater kann nicht prüfen, während SkyBrowser geschlossen ist; nach dem nächsten Start wird wieder gesucht.
+GitHub Actions kontrolliert täglich die neueste stabile Electron-Version. Sobald eine neuere stabile Version verfügbar ist, aktualisiert der Workflow die Electron-Abhängigkeit, erhöht die SkyBrowser-Patchversion, führt den vollständigen npm-Sicherheitsaudit und JavaScript-Syntaxprüfungen aus und baut den Windows-Installer. Nur bei erfolgreichen Prüfungen wird der Versionsstand auf `main` gespeichert und ein öffentliches Release mit Installer, `latest.yml`, Blockmap und SHA-256-Manifest veröffentlicht. Der installierte Browser kann dieses vollständige Release anschließend automatisch beziehen.
+
+Electron und Chromium werden nicht innerhalb einer laufenden Installation einzeln ersetzt. Sie sind Teil des vollständigen SkyBrowser-Pakets; eine neuere Electron-Version erfordert daher einen neuen SkyBrowser-Build. Schlägt eine Prüfung oder der Build fehl, wird kein Release veröffentlicht.
 
 ## Funktionen
 
@@ -34,19 +32,15 @@ Für automatische Updates müssen die Releases die zugehörige `latest.yml`, den
 
 Einstellungen, Lesezeichen, Verlauf und Sitzung werden lokal in `%APPDATA%\NickBrowser\nickbrowser-data.json` gespeichert. Der historische Ordner- und Dateiname bleibt zur Upgrade-Kompatibilität erhalten. Downloads landen standardmäßig im Windows-Download-Ordner. Es gibt keine Cloud-Synchronisierung.
 
-## Dateien und Prüfsummen
-
-Für die Installation genügt die `.exe`. Die `.blockmap` und `latest.yml` benötigt der automatische Updater. Die Releases enthalten außerdem `SHA256SUMS.txt` mit Prüfsummen der Dateien.
-
-| Datei | SHA-256 |
-| --- | --- |
-| `SkyBrowser-Setup-1.4.0.exe` | `b3fe3101089fd89e0f21211e7ecc1fb6d2450ce4ad2593e803a0cce74db3b538` |
-| `SkyBrowser-Setup-1.4.0.exe.blockmap` | `e63a7f468e9ce692124a67f4ef2b7e8ba2942f99b8a36c605c14514d86a50e84` |
-| `latest.yml` | `d553f0ebc39d96bc6080422bb33cea9aefd821dbb3729d42d21688ef830d40fb` |
-
 ## Sicherheit und Einschränkungen
 
 - Installer und Updates sind mangels Windows-Code-Signaturzertifikat unsigniert; SmartScreen kann warnen und Windows erhält keine gleichwertige Herausgeberprüfung wie bei konsistent signierten Paketen.
-- Chromium aktualisiert sich nicht unabhängig. Sicherheitskorrekturen erfordern einen neuen SkyBrowser-Build und ein neues Release.
-- Der Installer wurde in einer Sandbox für Windows x64 gebaut; ein nativer Starttest auf Windows war in dieser Umgebung nicht möglich.
-- Dieses Repository verteilt Installer- und Update-Dateien. Der Browser-Quellcode ist nicht Bestandteil des hier veröffentlichten Commits.
+- Der CI-Build prüft Abhängigkeiten, JavaScript-Syntax und die Erzeugung des Installers. Das ist keine vollständige manuelle Funktionsprüfung; inkompatible Änderungen können trotz erfolgreichem Build Laufzeitprobleme verursachen.
+- Chromium aktualisiert sich nicht unabhängig. Sicherheitskorrekturen kommen mit einer neuen Electron-Version und einem neuen SkyBrowser-Release.
+- Die App und der Quellcode in diesem Repository sind unter MIT lizenziert. Abhängigkeiten unterliegen ihren jeweiligen Lizenzen.
+
+## Quellcode und Entwicklung
+
+Der Quellcode liegt in diesem öffentlichen Repository. Für lokale Entwicklung benötigst du Node.js 22 und npm. Installiere die Abhängigkeiten mit `npm ci`; `npm start` startet die Anwendung. Unter Windows erstellt `npm run dist:installer` einen NSIS-x64-Installer, ohne etwas auf GitHub hochzuladen.
+
+Details zum Updateprozess und seine offiziellen Quellen stehen in [`docs/electron-auto-update.md`](docs/electron-auto-update.md).

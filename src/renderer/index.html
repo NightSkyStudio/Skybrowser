@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'"
+    />
+    <title>SkyBrowser</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-theme="dark">
+    <div id="app">
+      <header id="chrome">
+        <div class="tabstrip">
+          <div class="tabs" id="tabs"></div>
+          <button id="btn-new-tab" class="icon-btn new-tab" title="Neue Registerkarte (Strg+T)"></button>
+          <div class="brand" id="brand">
+            <span class="brand-mark"></span>
+            <span class="brand-name">SkyBrowser</span>
+          </div>
+          <div class="private-pill hidden" id="private-pill">Privat</div>
+        </div>
+
+        <div class="navbar">
+          <div class="nav-group">
+            <button id="btn-back" class="icon-btn" title="Zurück (Alt+←)"></button>
+            <button id="btn-forward" class="icon-btn" title="Vorwärts (Alt+→)"></button>
+            <button id="btn-reload" class="icon-btn" title="Neu laden (Strg+R)"></button>
+            <button id="btn-home" class="icon-btn" title="Startseite"></button>
+          </div>
+
+          <div class="address-shell">
+            <div class="address" id="address">
+              <button id="site-icon" class="site-icon" title="Website-Informationen"></button>
+              <input
+                id="address-input"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="Adresse eingeben oder suchen"
+              />
+              <button id="btn-bookmark" class="icon-btn tiny bookmark-btn" title="Lesezeichen (Strg+D)"></button>
+            </div>
+          </div>
+
+          <div class="nav-group right">
+            <button id="btn-downloads" class="icon-btn" title="Downloads (Strg+J)">
+              <span class="dl-badge hidden" id="dl-badge">0</span>
+            </button>
+            <button id="btn-menu" class="icon-btn" title="Menü"></button>
+          </div>
+        </div>
+
+        <div class="bookmarksbar" id="bookmarksbar"></div>
+
+        <div class="suggestions" id="suggestions" aria-label="Adressvorschläge"></div>
+
+        <div class="progress" id="progress"><div class="progress-bar"></div></div>
+      </header>
+
+      <main id="content">
+        <div id="internal" class="internal hidden"></div>
+        <div id="webarea"></div>
+      </main>
+
+      <footer id="footer">
+        <div class="findbar hidden" id="findbar">
+          <span class="find-icon" id="find-icon"></span>
+          <input id="find-input" type="text" placeholder="Auf dieser Seite suchen" spellcheck="false" />
+          <span class="find-count" id="find-count">0/0</span>
+          <button id="find-prev" class="icon-btn tiny" title="Vorheriger Treffer (Umschalt+Enter)"></button>
+          <button id="find-next" class="icon-btn tiny" title="Nächster Treffer (Enter)"></button>
+          <button id="find-close" class="icon-btn tiny" title="Schließen (Esc)"></button>
+        </div>
+        <div class="statusbar" id="statusbar">
+          <div class="status-left" id="status-text"></div>
+          <div class="status-right">
+            <button id="status-blocked" class="status-chip" title="Werbung &amp; Tracker blockieren">
+              <span class="chip-icon" id="blocked-icon"></span>
+              <span id="blocked-count">0</span>
+            </button>
+            <button id="status-zoom" class="status-chip hidden" title="Zoom zurücksetzen">100 %</button>
+            <button id="status-download" class="status-chip hidden" title="Downloads öffnen"></button>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <div id="modal-root" class="modal-root hidden"></div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

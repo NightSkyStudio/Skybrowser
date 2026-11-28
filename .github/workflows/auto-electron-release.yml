@@ -1,0 +1,177 @@
+name: Automatic Electron security releases
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: automatic-electron-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      should_publish: ${{ steps.inspect.outputs.should_publish }}
+      update_electron: ${{ steps.inspect.outputs.update_electron }}
+      latest_electron: ${{ steps.inspect.outputs.latest_electron }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Compare stable Electron and release assets
+        id: inspect
+        run: node scripts/check-electron-update.mjs
+
+  build-and-release:
+    if: needs.check.outputs.should_publish == 'true'
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      UPDATE_ELECTRON: ${{ needs.check.outputs.update_electron }}
+      LATEST_ELECTRON: ${{ needs.check.outputs.latest_electron }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Update Electron and SkyBrowser patch version
+        if: env.UPDATE_ELECTRON == 'true'
+        shell: pwsh
+        run: |
+          npm install --save-dev --save-exact "electron@$env:LATEST_ELECTRON"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm version patch --no-git-tag-version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Reinstall from the updated lockfile
+        run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=low
+
+      - name: Check JavaScript syntax
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -Path src -Recurse -File -Filter '*.js')
+          if ($files.Count -eq 0) { throw 'No JavaScript source files found.' }
+          foreach ($file in $files) {
+            & node --check $file.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Verify bundled Electron version
+        shell: pwsh
+        run: |
+          $runtime = (& npx electron --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($runtime -notmatch [regex]::Escape($env:LATEST_ELECTRON)) {
+            throw "Bundled Electron runtime $runtime does not match expected $env:LATEST_ELECTRON."
+          }
+
+      - name: Build Windows x64 installer
+        run: npm run dist:installer
+
+      - name: Verify metadata and create SHA-256 manifest
+        id: release-metadata
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $lock = Get-Content package-lock.json -Raw | ConvertFrom-Json
+          $electronVersion = $lock.packages.'node_modules/electron'.version
+          if ($electronVersion -ne $env:LATEST_ELECTRON) {
+            throw "Lockfile Electron $electronVersion does not match expected $env:LATEST_ELECTRON."
+          }
+
+          $installer = "release/SkyBrowser-Setup-$($pkg.version).exe"
+          $blockmap = "$installer.blockmap"
+          $latest = 'release/latest.yml'
+          foreach ($file in @($installer, $blockmap, $latest)) {
+            if (-not (Test-Path $file)) { throw "Missing release asset: $file" }
+          }
+
+          $metadata = Get-Content $latest -Raw
+          $expectedVersion = [regex]::Escape([string]$pkg.version)
+          if ($metadata -notmatch "(?m)^version:\s*$expectedVersion\s*$") {
+            throw 'The generated latest.yml version does not match package.json.'
+          }
+
+          $files = @($installer, $blockmap, $latest)
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $([System.IO.Path]::GetFileName($file))"
+          }
+          $manifest = ($lines -join "`n") + "`n"
+          [System.IO.File]::WriteAllText('release/SHA256SUMS.txt', $manifest, [System.Text.Encoding]::ASCII)
+
+          $utf8 = [System.Text.UTF8Encoding]::new($false)
+          [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "app_version=$($pkg.version)`n", $utf8)
+          [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "electron_version=$electronVersion`n", $utf8)
+
+      - name: Commit version change to main
+        shell: pwsh
+        run: |
+          $changed = git status --short -- package.json package-lock.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($changed) {
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add -- package.json package-lock.json
+            git commit -m "chore: update Electron to $env:LATEST_ELECTRON for SkyBrowser ${{ steps.release-metadata.outputs.app_version }}"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git push origin HEAD:main
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Host 'No package version change to commit.'
+          }
+
+      - name: Publish or repair the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.release-metadata.outputs.app_version }}'
+          $electronVersion = '${{ steps.release-metadata.outputs.electron_version }}'
+          $tag = "v$version"
+          $installer = "release/SkyBrowser-Setup-$version.exe"
+          $blockmap = "$installer.blockmap"
+          $assets = @($installer, 'release/latest.yml', $blockmap, 'release/SHA256SUMS.txt')
+          $notes = "Automatisches Sicherheitsupdate mit Electron $electronVersion für Windows x64. Der Installer ist unsigniert; Windows SmartScreen kann warnen."
+
+          & gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          if ($releaseExists) {
+            & gh release upload $tag @assets --repo $env:GITHUB_REPOSITORY --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & gh release edit $tag --repo $env:GITHUB_REPOSITORY --title "SkyBrowser $version" --notes $notes
+          } else {
+            & gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --target main --title "SkyBrowser $version" --notes $notes
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

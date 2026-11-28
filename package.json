@@ -1,0 +1,59 @@
+{
+  "name": "skybrowser",
+  "version": "1.4.0",
+  "description": "SkyBrowser – ein schneller, privater Desktop-Browser mit Tabs, Werbeblocker und Lesezeichen.",
+  "main": "src/main/main.js",
+  "author": "Nick",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:installer": "electron-builder --config electron-builder.config.cjs --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "com.nick.nickbrowser",
+    "productName": "SkyBrowser",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "assets/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "SkyBrowser-Setup-${version}.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "ws": "^8.23.1"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "overrides": {
+    "minimatch": "^11.0.9"
+  }
+}

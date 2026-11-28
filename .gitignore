@@ -1,0 +1,17 @@
+node_modules/
+release/
+archive/
+dist/
+coverage/
+
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+
+npm-debug.log*
+.DS_Store
+Thumbs.db
