@@ -42,6 +42,7 @@
     mask: '<path d="M2 11h20"/><path d="M4 11l2-5h12l2 5"/><circle cx="7" cy="16" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 16h4"/>',
     print: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
     code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
+    puzzle: '<path d="M19 13h-2a2 2 0 1 0-4 0v2H9v-4H7a2 2 0 1 1 0-4h2V3h4v2a2 2 0 1 0 4 0V3h2z"/><path d="M19 13v6H9v-4H7a2 2 0 1 1 0-4h2"/>',
     'chevron-up': '<path d="m18 15-6-6-6 6"/>',
     'chevron-down': '<path d="m6 9 6 6 6-6"/>',
     pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
@@ -268,6 +269,7 @@
       addressInput: $('address-input'),
       siteIcon: $('site-icon'),
       bookmark: $('btn-bookmark'),
+      extensionToolbar: $('extension-toolbar'),
       passwords: $('btn-passwords'),
       downloads: $('btn-downloads'),
       layout: $('btn-layout'),
@@ -566,11 +568,22 @@
     els.bookmark.innerHTML = icon(isBookmarked() ? 'star-filled' : 'star', 17);
     els.bookmark.classList.toggle('active', isBookmarked());
 
+    renderExtensionToolbar();
     const activeDownloads = state.downloads.filter((d) => d.state === 'progressing').length;
     els.dlBadge.textContent = String(activeDownloads);
     els.dlBadge.classList.toggle('hidden', activeDownloads === 0);
   }
 
+  function renderExtensionToolbar() {
+    if (state.isPrivate) { els.extensionToolbar.classList.add('hidden'); els.extensionToolbar.innerHTML = ''; return; }
+    const extensions = state.extensions.filter((item) => item.loaded);
+    els.extensionToolbar.classList.toggle('hidden', extensions.length === 0);
+    els.extensionToolbar.innerHTML = extensions.map((item) => {
+      const title = item.hasPopup ? `${item.name} – Pop-up öffnen` : `${item.name} – kein statisches Pop-up; dynamische Toolbar-Aktionen werden nicht unterstützt`;
+      const visual = item.iconDataUrl ? `<img src="${escapeAttr(item.iconDataUrl)}" alt="">` : icon('puzzle', 16);
+      return `<button class="extension-icon" type="button" data-id="${escapeAttr(item.id)}" title="${escapeAttr(title)}" aria-label="${escapeAttr(title)}">${visual}</button>`;
+    }).join('');
+  }
   /* ------------------------------------------------------------- bookmarks */
 
   function renderBookmarksBar() {
@@ -969,8 +982,8 @@
       </section>
 
       <section class="card settings-section hidden" data-settings-section="extensions"><h2>Erweiterungen</h2>
-        <p class="row-desc extension-note">SkyBrowser kann entpackte Chrome-Erweiterungsordner laden. Electron unterstützt nur einen Teil der Chrome-Erweiterungs-APIs; manche Erweiterungen funktionieren nicht. Lade nur Erweiterungen, denen du vertraust. Sie können Webseiteninhalte lesen und verändern.</p>
-        ${state.isPrivate ? '<div class="empty extension-empty">Erweiterungen lassen sich nicht im privaten Fenster verwalten.</div>' : `<div class="extension-list">${state.extensions.length ? state.extensions.map((extension) => `<div class="extension-row"><div class="extension-info"><b>${escapeHtml(extension.name)}</b><span>${extension.loaded ? `Aktiv · Version ${escapeHtml(extension.version)}` : `Inaktiv${extension.error ? ` · ${escapeHtml(extension.error)}` : ''}`}</span></div><div class="row-control"><button class="btn small" data-act="extension-toggle" data-id="${escapeAttr(extension.id)}" data-enabled="${extension.loaded ? 'false' : 'true'}">${extension.loaded ? 'Deaktivieren' : 'Aktivieren'}</button><button class="btn small danger" data-act="extension-remove" data-id="${escapeAttr(extension.id)}">Entfernen</button></div></div>`).join('') : '<div class="empty extension-empty">Noch keine Erweiterungen hinzugefügt.</div>'}</div><div class="extension-actions"><button class="btn primary extension-add" data-act="extension-add">Entpackten Erweiterungsordner hinzufügen</button><button class="btn" data-act="extension-import-chrome">Aus Chrome-Profil übernehmen</button></div>`}
+        <p class="row-desc extension-note">SkyBrowser kann entpackte Chrome-Erweiterungsordner laden und statische Pop-ups über Symbole neben der Adressleiste öffnen. Dynamische chrome.action-/browserAction-Aufrufe und manche andere Chrome-APIs unterstützt Electron nicht. Lade nur Erweiterungen, denen du vertraust; sie können Webseiteninhalte lesen und verändern.</p>
+        ${state.isPrivate ? '<div class="empty extension-empty">Erweiterungen lassen sich nicht im privaten Fenster verwalten.</div>' : `<div class="extension-list">${state.extensions.length ? state.extensions.map((extension) => `<div class="extension-row"><div class="extension-info"><b>${escapeHtml(extension.name)}</b><span>${extension.loaded ? `Aktiv · Version ${escapeHtml(extension.version)}${extension.hasPopup ? ' · Pop-up' : ' · kein statisches Pop-up'}` : `Inaktiv${extension.error ? ` · ${escapeHtml(extension.error)}` : ''}`}</span></div><div class="row-control">${extension.loaded && extension.hasOptions ? `<button class="btn small" data-act="extension-options" data-id="${escapeAttr(extension.id)}">Optionen</button>` : ''}<button class="btn small" data-act="extension-toggle" data-id="${escapeAttr(extension.id)}" data-enabled="${extension.loaded ? 'false' : 'true'}">${extension.loaded ? 'Deaktivieren' : 'Aktivieren'}</button><button class="btn small danger" data-act="extension-remove" data-id="${escapeAttr(extension.id)}">Entfernen</button></div></div>`).join('') : '<div class="empty extension-empty">Noch keine Erweiterungen hinzugefügt.</div>'}</div><div class="extension-actions"><button class="btn primary extension-add" data-act="extension-add">Entpackten Erweiterungsordner hinzufügen</button><button class="btn" data-act="extension-import-chrome">Aus Chrome-Profil übernehmen</button></div>`}
         <p class="row-desc">Erweiterungen bleiben lokal auf diesem Gerät und werden beim Start erneut geladen. Der Chrome Web Store und .crx-Dateien werden nicht unterstützt.</p>
       </section>
 
@@ -1542,6 +1555,11 @@
         break;
       }
 
+      case 'extension-options': {
+        const result = await api.action('extension-options', { id: element.dataset.id });
+        if (result?.error) toast(result.error, 'error');
+        break;
+      }
       case 'extension-toggle': {
         const enabled = element.dataset.enabled === 'true';
         const result = await api.action('extension-toggle', { id: element.dataset.id, enabled });
@@ -1729,6 +1747,18 @@
     });
 
     els.downloads.addEventListener('click', () => api.action('open-internal', { page: 'downloads' }));
+    els.extensionToolbar.addEventListener('click', async (event) => {
+      const button = event.target.closest('.extension-icon');
+      if (!button) return;
+      const extension = state.extensions.find((item) => item.id === button.dataset.id);
+      if (!extension) return;
+      if (!extension.hasPopup) {
+        toast('Kein statisches Pop-up vorhanden. Dynamische Chrome-Toolbar-Aktionen kann Electron nicht ausführen.', 'error');
+        return;
+      }
+      const result = await api.action('extension-open', { id: extension.id });
+      if (result?.error) toast(result.error, 'error');
+    });
     els.menu.addEventListener('click', () => {
       const rect = els.menu.getBoundingClientRect();
       api.action('show-app-menu', { x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });

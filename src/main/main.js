@@ -24,6 +24,7 @@ const { attach: attachPrivacy } = require('./privacy');
 const { createUpdater } = require('./updater');
 const { PasswordVault } = require('./password-vault');
 const { discoverChromeExtensions, copyChromeExtension } = require('./chrome-extension-import');
+const { getExtensionUiInfo } = require('./extension-ui');
 
 app.setName('SkyBrowser');
 app.setPath('userData', path.join(app.getPath('appData'), 'NickBrowser'));
@@ -50,6 +51,7 @@ let privateSeq = 0;
 let sessionTimer = null;
 let quitting = false;
 const extensionLoadErrors = new Map();
+const extensionPopupWindows = new Map();
 
 const SAFE_PERMISSIONS = new Set([
   'fullscreen',
@@ -176,6 +178,58 @@ function setupSession(ses) {
   setupPermissions(ses);
 }
 
+function openExtensionPage(win, id, optionsPage = false) {
+  const extension = session.defaultSession.extensions.getAllExtensions().find((item) => item.id === id);
+  if (!extension) return { ok: false, error: 'Erweiterung ist nicht aktiviert.' };
+  const ui = getExtensionUiInfo(extension);
+  const pagePath = optionsPage ? ui.optionsPath : ui.popupPath;
+  if (!pagePath) {
+    return { ok: false, error: optionsPage ? 'Diese Erweiterung bietet keine unterstützte Optionsseite.' : 'Diese Erweiterung hat kein statisches Pop-up. Dynamische Chrome-Toolbar-Aktionen werden von Electron nicht unterstützt.' };
+  }
+  const key = `${win.id}:${extension.id}:${optionsPage ? 'options' : 'popup'}`;
+  const existing = extensionPopupWindows.get(key);
+  if (existing && !existing.isDestroyed()) { existing.show(); existing.focus(); return { ok: true }; }
+  const suffixIndex = pagePath.search(/[?#]/);
+  const resourcePath = suffixIndex < 0 ? pagePath : pagePath.slice(0, suffixIndex);
+  const suffix = suffixIndex < 0 ? '' : pagePath.slice(suffixIndex);
+  const relativePath = resourcePath.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/');
+  const targetUrl = `${extension.url}${relativePath}${suffix}`;
+  const parentBounds = win.getBounds();
+  const workArea = screen.getDisplayMatching(parentBounds).workArea;
+  const width = Math.min(optionsPage ? 760 : 380, workArea.width);
+  const height = Math.min(optionsPage ? 600 : 520, workArea.height);
+  const x = Math.max(workArea.x, Math.min(parentBounds.x + parentBounds.width - width - 12, workArea.x + workArea.width - width));
+  const y = Math.max(workArea.y, Math.min(parentBounds.y + 86, workArea.y + workArea.height - height));
+  const popup = new BrowserWindow({
+    width, height, x, y, parent: win, frame: false, resizable: optionsPage, show: false,
+    skipTaskbar: true, backgroundColor: '#20232b',
+    webPreferences: { session: session.defaultSession, contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  extensionPopupWindows.set(key, popup);
+  popup.once('ready-to-show', () => { if (!popup.isDestroyed()) popup.show(); });
+  popup.on('closed', () => { if (extensionPopupWindows.get(key) === popup) extensionPopupWindows.delete(key); });
+  if (!optionsPage) {
+    popup.on('blur', () => { if (!popup.isDestroyed()) popup.close(); });
+    popup.webContents.on('before-input-event', (event, input) => {
+      if (input.type === 'keyDown' && input.key === 'Escape') popup.close();
+    });
+  }
+  popup.loadURL(targetUrl).catch((error) => {
+    if (!popup.isDestroyed()) popup.close();
+    extensionPopupWindows.delete(key);
+    console.warn('[SkyBrowser] Erweiterungsseite konnte nicht geöffnet werden:', String(error.message || error).slice(0, 180));
+  });
+  return { ok: true };
+}
+
+function closeExtensionPopups(id) {
+  for (const [key, popup] of extensionPopupWindows) {
+    if (key.split(':')[1] !== String(id)) continue;
+    if (!popup.isDestroyed()) popup.close();
+    extensionPopupWindows.delete(key);
+  }
+}
+
 function getExtensionList() {
   const ses = session.defaultSession;
   const loaded = ses.extensions.getAllExtensions();
@@ -190,6 +244,7 @@ function getExtensionList() {
       version: extension?.version || '',
       loaded: !!extension,
       enabled: !!extension,
+      ...(extension ? getExtensionUiInfo(extension) : { hasPopup: false, hasOptions: false, iconDataUrl: '' }),
       error: extensionLoadErrors.get(resolvedPath) || ''
     };
   });
@@ -422,6 +477,7 @@ async function removeExtension(id) {
   const extension = session.defaultSession.extensions.getAllExtensions().find((item) => item.id === id);
   const resolvedPath = extension ? path.resolve(extension.path) : String(id || '').replace(/^(?:unloaded|disabled):/, '');
   if (!store.extensions.some((item) => path.resolve(item) === resolvedPath)) return false;
+  if (extension) closeExtensionPopups(extension.id);
   if (extension) session.defaultSession.extensions.removeExtension(extension.id);
   extensionLoadErrors.delete(resolvedPath);
   store.removeExtension(resolvedPath);
@@ -436,6 +492,7 @@ async function setExtensionEnabled(id, enabled) {
   const storedPath = store.extensions.find((item) => path.resolve(item) === resolvedPath);
   if (!storedPath) return { ok: false, error: 'Erweiterung nicht gefunden.' };
   if (!enabled) {
+    closeExtensionPopups(id);
     if (extension) ses.extensions.removeExtension(extension.id);
     store.setExtensionEnabled(storedPath, false);
     broadcastStates();
@@ -508,6 +565,8 @@ function createBrowserWindow({ isPrivate = false, initialTabs = null, activeInde
     broadcast: broadcastStates,
     getBlockedCount: () => getBlockedCount(ses),
     getExtensions: () => (isPrivate ? [] : getExtensionList()),
+    openExtension: (id) => (isPrivate ? { ok: false, error: 'Erweiterungen sind im privaten Fenster nicht verfügbar.' } : openExtensionPage(win, id)),
+    openExtensionOptions: (id) => (isPrivate ? { ok: false, error: 'Erweiterungen sind im privaten Fenster nicht verfügbar.' } : openExtensionPage(win, id, true)),
     addExtension: () => (isPrivate ? { ok: false, error: 'Erweiterungen können nicht im privaten Fenster verwaltet werden.' } : addExtension(win)),
     importChromeExtensions: () => (isPrivate ? { ok: false, error: 'Erweiterungen können nicht im privaten Fenster verwaltet werden.' } : importChromeExtensions(win)),
     setExtensionEnabled: (id, enabled) => (isPrivate ? { ok: false, error: 'Erweiterungen können nicht im privaten Fenster verwaltet werden.' } : setExtensionEnabled(id, enabled)),
@@ -707,7 +766,13 @@ if (!gotLock) {
     app.on('web-contents-created', (event, contents) => {
       contents.on('will-attach-webview', (e) => e.preventDefault());
       contents.on('will-navigate', (e, url) => {
-        if (!/^(https?|file|view-source|data):/i.test(url)) {
+        let loadedExtensionUrl = false;
+        try {
+          const parsed = new URL(url);
+          loadedExtensionUrl = parsed.protocol === 'chrome-extension:'
+            && session.defaultSession.extensions.getAllExtensions().some((extension) => extension.id === parsed.hostname || extension.dynamicId === parsed.hostname);
+        } catch { /* invalid navigation URL */ }
+        if (!/^(https?|file|view-source|data):/i.test(url) && !loadedExtensionUrl) {
           e.preventDefault();
           if (/^(mailto|tel):/i.test(url)) shell.openExternal(url);
         }

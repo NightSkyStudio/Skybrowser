@@ -1493,6 +1493,12 @@ class BrowserController {
       case 'extensions-list':
         return this.opts.getExtensions ? this.opts.getExtensions() : [];
 
+      case 'extension-open':
+        return this.opts.openExtension ? this.opts.openExtension(msg.id) : { ok: false, error: 'Erweiterungen sind in diesem Fenster nicht verfügbar.' };
+
+      case 'extension-options':
+        return this.opts.openExtensionOptions ? this.opts.openExtensionOptions(msg.id) : { ok: false, error: 'Erweiterungen sind in diesem Fenster nicht verfügbar.' };
+
       case 'extension-add':
         return this.opts.addExtension ? this.opts.addExtension() : { ok: false, error: 'Erweiterungen sind in diesem Fenster nicht verfügbar.' };
 
