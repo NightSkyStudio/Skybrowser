@@ -48,6 +48,7 @@
     play: '<path d="m6 3 14 9-14 9z"/>',
     pin: '<path d="m16 3 5 5-4 1-4 4v5l-2 2-2-7-7-2 2-2h5l4-4z"/>',
     file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+    key: '<circle cx="8" cy="15" r="5"/><path d="m11.5 11.5 9-9M17 6l2 2M14 9l2 2"/>',
     clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
     power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><path d="M12 2v10"/>',
     'zoom-in': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>',
@@ -267,6 +268,7 @@
       addressInput: $('address-input'),
       siteIcon: $('site-icon'),
       bookmark: $('btn-bookmark'),
+      passwords: $('btn-passwords'),
       downloads: $('btn-downloads'),
       layout: $('btn-layout'),
       dlBadge: $('dl-badge'),
@@ -296,6 +298,7 @@
     els.reload.innerHTML = icon('refresh', 18);
     els.home.innerHTML = icon('home', 18);
     els.bookmark.innerHTML = icon('star', 17);
+    els.passwords.innerHTML = icon('key', 17);
     els.layout.innerHTML = icon('split', 18);
     els.menu.innerHTML = icon('dots', 18);
     els.downloads.insertAdjacentHTML('afterbegin', icon('download', 18));
@@ -546,6 +549,8 @@
 
   function renderToolbar() {
     const tab = activeTab();
+    els.passwords.classList.toggle('hidden', state.isPrivate);
+    els.passwords.disabled = state.isPrivate || !tab || !!tab.internal || !/^https?:/i.test(tab.url || '');
     els.back.disabled = !state.canGoBack;
     els.forward.disabled = !state.canGoForward;
     els.reload.innerHTML = icon(state.loading ? 'x' : 'refresh', 18);
@@ -913,7 +918,7 @@
       <header class="page-head"><div><h1>Einstellungen</h1><p class="page-sub">SkyBrowser ${escapeHtml(state.version)} · Browserdaten und Einstellungen bleiben lokal</p></div></header>
       <nav class="settings-nav" aria-label="Einstellungsbereiche">${[
         ['general', 'Start & Suche'], ['appearance', 'Darstellung'], ['privacy', 'Datenschutz'],
-        ['downloads', 'Downloads'], ['accessibility', 'Bedienungshilfe'], ['system', 'System & Daten'], ['extensions', 'Erweiterungen'], ['about', 'Über SkyBrowser']
+        ['downloads', 'Downloads'], ['accessibility', 'Bedienungshilfe'], ['system', 'System & Daten'], ['extensions', 'Erweiterungen'], ['passwords', 'Passwörter'], ['about', 'Über SkyBrowser']
       ].map(([key, label], index) => `<button class="settings-nav-item${index === 0 ? ' active' : ''}" data-act="settings-category" data-category="${key}">${label}</button>`).join('')}</nav>
 
       <section class="card settings-section" data-settings-section="general"><h2>Start &amp; Suche</h2>
@@ -965,8 +970,15 @@
 
       <section class="card settings-section hidden" data-settings-section="extensions"><h2>Erweiterungen</h2>
         <p class="row-desc extension-note">SkyBrowser kann entpackte Chrome-Erweiterungsordner laden. Electron unterstützt nur einen Teil der Chrome-Erweiterungs-APIs; manche Erweiterungen funktionieren nicht. Lade nur Erweiterungen, denen du vertraust. Sie können Webseiteninhalte lesen und verändern.</p>
-        ${state.isPrivate ? '<div class="empty extension-empty">Erweiterungen lassen sich nicht im privaten Fenster verwalten.</div>' : `<div class="extension-list">${state.extensions.length ? state.extensions.map((extension) => `<div class="extension-row"><div class="extension-info"><b>${escapeHtml(extension.name)}</b><span>${extension.loaded ? `Aktiv · Version ${escapeHtml(extension.version)}` : `Inaktiv${extension.error ? ` · ${escapeHtml(extension.error)}` : ''}`}</span></div><div class="row-control"><button class="btn small" data-act="extension-toggle" data-id="${escapeAttr(extension.id)}" data-enabled="${extension.loaded ? 'false' : 'true'}">${extension.loaded ? 'Deaktivieren' : 'Aktivieren'}</button><button class="btn small danger" data-act="extension-remove" data-id="${escapeAttr(extension.id)}">Entfernen</button></div></div>`).join('') : '<div class="empty extension-empty">Noch keine Erweiterungen hinzugefügt.</div>'}</div><button class="btn primary extension-add" data-act="extension-add">Entpackten Erweiterungsordner hinzufügen</button>`}
+        ${state.isPrivate ? '<div class="empty extension-empty">Erweiterungen lassen sich nicht im privaten Fenster verwalten.</div>' : `<div class="extension-list">${state.extensions.length ? state.extensions.map((extension) => `<div class="extension-row"><div class="extension-info"><b>${escapeHtml(extension.name)}</b><span>${extension.loaded ? `Aktiv · Version ${escapeHtml(extension.version)}` : `Inaktiv${extension.error ? ` · ${escapeHtml(extension.error)}` : ''}`}</span></div><div class="row-control"><button class="btn small" data-act="extension-toggle" data-id="${escapeAttr(extension.id)}" data-enabled="${extension.loaded ? 'false' : 'true'}">${extension.loaded ? 'Deaktivieren' : 'Aktivieren'}</button><button class="btn small danger" data-act="extension-remove" data-id="${escapeAttr(extension.id)}">Entfernen</button></div></div>`).join('') : '<div class="empty extension-empty">Noch keine Erweiterungen hinzugefügt.</div>'}</div><div class="extension-actions"><button class="btn primary extension-add" data-act="extension-add">Entpackten Erweiterungsordner hinzufügen</button><button class="btn" data-act="extension-import-chrome">Aus Chrome-Profil übernehmen</button></div>`}
         <p class="row-desc">Erweiterungen bleiben lokal auf diesem Gerät und werden beim Start erneut geladen. Der Chrome Web Store und .crx-Dateien werden nicht unterstützt.</p>
+      </section>
+
+      <section class="card settings-section hidden" data-settings-section="passwords"><h2>Passwörter</h2>
+        <p class="row-desc">Exportiere in Chrome die Passwörter als CSV und wähle die Datei hier aus. SkyBrowser speichert die Zugangsdaten verschlüsselt mit dem Windows-Benutzerkonto. Das schützt nicht vor Programmen, die bereits unter deinem Windows-Konto laufen.</p>
+        <p class="row-desc">Die CSV-Datei enthält Passwörter im Klartext: teile sie nicht und lösche sie nach dem Import. Passkeys werden nicht übernommen.</p>
+        ${state.isPrivate ? '<div class="empty extension-empty">Der Passwortspeicher ist im privaten Fenster nicht verfügbar.</div>' : `<div class="password-actions"><button class="btn primary" data-act="password-import">Chrome-CSV importieren</button></div><p class="row-desc" id="password-storage-status" aria-live="polite"></p><div class="password-list" id="password-list"><div class="empty extension-empty">Lade Passwörter …</div></div>`}
+        <p class="row-desc">Der Import umfasst Passwörter, nicht Passkeys. SkyBrowser füllt Zugangsdaten nur nach einem Klick für exakt passende Websites aus und sendet das Formular nicht automatisch ab. Auf unverschlüsselten HTTP-Seiten erscheint eine zusätzliche Warnung.</p>
       </section>
 
       <section class="card settings-section hidden" data-settings-section="about"><h2>Über SkyBrowser</h2>
@@ -982,6 +994,7 @@
     if (page === 'settings') {
       applySettingsCategory();
       updateAbout();
+      if (ui.settingsCategory === 'passwords') refreshPasswords();
     }
   }
 
@@ -999,6 +1012,42 @@
     api.action('extensions-list').then((extensions) => {
       state.extensions = Array.isArray(extensions) ? extensions : [];
       if (ui.internalPage === 'settings') renderInternal(true);
+    });
+  }
+
+  function refreshPasswords() {
+    api.action('passwords-list').then((result) => {
+      const status = $('password-storage-status');
+      const list = $('password-list');
+      if (!status || !list) return;
+      const entries = Array.isArray(result?.entries) ? result.entries : [];
+      status.textContent = result?.error || `${entries.length} gespeicherte Zugangsdaten · verschlüsselt auf diesem Gerät`;
+      list.innerHTML = entries.length ? entries.map((entry) => `<div class="password-row"><div class="password-info"><b>${escapeHtml(entry.name || entry.origin)}</b><span>${escapeHtml(entry.origin)} · ${escapeHtml(entry.username || 'ohne Benutzername')}</span></div><div class="row-control"><button class="btn small" data-act="password-copy" data-id="${escapeAttr(entry.id)}">Passwort kopieren</button><button class="btn small danger" data-act="password-delete" data-id="${escapeAttr(entry.id)}">Entfernen</button></div></div>`).join('') : '<div class="empty extension-empty">Noch keine Passwörter importiert.</div>';
+    }).catch(() => {
+      const status = $('password-storage-status');
+      if (status) status.textContent = 'Der verschlüsselte Passwortspeicher konnte nicht geöffnet werden.';
+    });
+  }
+
+  function openPasswordPicker(entries) {
+    const tab = activeTab();
+    let host = 'diese Website';
+    try { host = new URL(tab?.url || '').host || host; } catch { /* invalid or internal page */ }
+    const body = entries.map((entry) => `<button class="password-pick" type="button" data-password-fill="${escapeAttr(entry.id)}"><b>${escapeHtml(entry.name || entry.origin)}</b><span>${escapeHtml(entry.username || 'Ohne Benutzername')}</span></button>`).join('');
+    openModal({
+      title: `Passwort für ${host}`,
+      body: `<p>Wähle einen Eintrag für diese Website. SkyBrowser prüft die genaue Website-Adresse erneut, bevor es etwas ausfüllt.</p><div class="password-pick-list">${body}</div>`,
+      confirmText: 'Schließen',
+      cancelText: 'Abbrechen',
+      onMount: (root) => root.querySelectorAll('[data-password-fill]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const result = await api.action('password-fill', { id: button.dataset.passwordFill });
+          if (result?.ok) {
+            root.querySelector('[data-modal="cancel"]').click();
+            toast('Passwort ausgefüllt. Das Formular wurde nicht abgeschickt.');
+          } else if (result?.error) toast(result.error, 'error');
+        });
+      })
     });
   }
 
@@ -1433,6 +1482,7 @@
       case 'settings-category': {
         ui.settingsCategory = element.dataset.category;
         applySettingsCategory();
+        if (ui.settingsCategory === 'passwords') refreshPasswords();
         break;
       }
 
@@ -1455,6 +1505,40 @@
         if (result?.ok) toast(`„${result.name}“ wurde hinzugefügt`);
         else if (result?.error) toast(result.error, 'error');
         refreshExtensions();
+        break;
+      }
+
+      case 'extension-import-chrome': {
+        const result = await api.action('extension-import-chrome');
+        if (result?.ok) toast(`${result.imported} Erweiterung(en) übernommen${result.skipped ? ` · ${result.skipped} übersprungen` : ''}`);
+        else if (result?.error) toast(result.error, 'error');
+        refreshExtensions();
+        break;
+      }
+
+      case 'password-import': {
+        const result = await api.action('password-import');
+        if (result?.ok) {
+          toast(`${result.imported} Passwort/Passwörter importiert · ${result.skipped} übersprungen. Bitte lösche jetzt die Chrome-CSV-Datei.`);
+          refreshPasswords();
+        } else if (result?.error) toast(result.error, 'error');
+        break;
+      }
+
+      case 'password-copy': {
+        const result = await api.action('password-copy', { id: element.dataset.id });
+        if (result?.ok) toast('Passwort kopiert. Die Zwischenablage wird nach 30 Sekunden geleert.');
+        else if (result?.error) toast(result.error, 'error');
+        break;
+      }
+
+      case 'password-delete': {
+        const ok = await confirmModal('Passwort entfernen', 'Dieser Zugang wird aus dem verschlüsselten lokalen Passwortspeicher entfernt.', 'Entfernen');
+        if (ok) {
+          const result = await api.action('password-delete', { id: element.dataset.id });
+          if (result?.ok) { toast('Passwort entfernt'); refreshPasswords(); }
+          else if (result?.error) toast(result.error, 'error');
+        }
         break;
       }
 
@@ -1635,6 +1719,13 @@
         if (result && result.bookmarked) toast('Lesezeichen hinzugefügt');
         else if (result) toast('Lesezeichen entfernt');
       });
+    });
+
+    els.passwords.addEventListener('click', async () => {
+      const result = await api.action('passwords-for-active-site');
+      if (result?.error) toast(result.error, 'error');
+      else if (!result?.entries?.length) toast('Für diese Website ist kein Passwort gespeichert.');
+      else openPasswordPicker(result.entries);
     });
 
     els.downloads.addEventListener('click', () => api.action('open-internal', { page: 'downloads' }));

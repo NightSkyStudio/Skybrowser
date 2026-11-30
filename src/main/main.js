@@ -8,6 +8,8 @@ const {
   session,
   shell,
   dialog,
+  clipboard,
+  safeStorage,
   screen,
   nativeTheme
 } = require('electron');
@@ -20,6 +22,8 @@ const { BrowserController, PERMISSION_LABELS } = require('./window');
 const { attach: attachAdBlocker, getCount: getBlockedCount } = require('./adblock');
 const { attach: attachPrivacy } = require('./privacy');
 const { createUpdater } = require('./updater');
+const { PasswordVault } = require('./password-vault');
+const { discoverChromeExtensions, copyChromeExtension } = require('./chrome-extension-import');
 
 app.setName('SkyBrowser');
 app.setPath('userData', path.join(app.getPath('appData'), 'NickBrowser'));
@@ -40,6 +44,8 @@ const updater = createUpdater({
 });
 
 let store = null;
+let passwordVault = null;
+let passwordVaultError = '';
 let privateSeq = 0;
 let sessionTimer = null;
 let quitting = false;
@@ -207,13 +213,18 @@ async function loadStoredExtensions() {
   }
 }
 
-async function addExtension(win) {
-  const selected = await dialog.showOpenDialog(win, {
-    title: 'Entpackten Erweiterungsordner auswählen',
-    properties: ['openDirectory']
-  });
-  if (selected.canceled || !selected.filePaths[0]) return { ok: false, canceled: true };
-  const extensionPath = path.resolve(selected.filePaths[0]);
+async function addExtension(win, requestedPath = null) {
+  let extensionPath;
+  if (requestedPath) {
+    extensionPath = path.resolve(requestedPath);
+  } else {
+    const selected = await dialog.showOpenDialog(win, {
+      title: 'Entpackten Erweiterungsordner auswählen',
+      properties: ['openDirectory']
+    });
+    if (selected.canceled || !selected.filePaths[0]) return { ok: false, canceled: true };
+    extensionPath = path.resolve(selected.filePaths[0]);
+  }
   let manifest;
   try {
     manifest = JSON.parse(fs.readFileSync(path.join(extensionPath, 'manifest.json'), 'utf8'));
@@ -260,6 +271,150 @@ async function addExtension(win) {
     return { ok: true, name: extension.name };
   } catch (error) {
     return { ok: false, error: `Electron konnte die Erweiterung nicht laden: ${String(error.message || error).slice(0, 240)}` };
+  }
+}
+
+async function importChromeExtensions(win) {
+  const chromeData = process.env.LOCALAPPDATA
+    ? path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'User Data')
+    : app.getPath('home');
+  const selected = await dialog.showOpenDialog(win, {
+    title: 'Chrome-Profilordner auswählen',
+    defaultPath: fs.existsSync(chromeData) ? chromeData : app.getPath('home'),
+    properties: ['openDirectory']
+  });
+  if (selected.canceled || !selected.filePaths[0]) return { ok: false, canceled: true };
+  const candidates = discoverChromeExtensions(selected.filePaths[0]);
+  if (!candidates.length) return { ok: false, error: 'In diesem Ordner wurden keine unterstützten Chrome-Erweiterungen gefunden. Wähle den Chrome-User-Data-Ordner, ein Profil oder dessen Extensions-Ordner.' };
+
+  const targetRoot = path.join(app.getPath('userData'), 'extensions', 'chrome-import');
+  let imported = 0;
+  let skipped = 0;
+  for (const candidate of candidates) {
+    let destination;
+    try {
+      destination = copyChromeExtension(candidate, targetRoot);
+      if (store.extensions.some((item) => path.resolve(item) === path.resolve(destination))) {
+        skipped += 1;
+        continue;
+      }
+      const result = await addExtension(win, destination);
+      if (result.ok) imported += 1;
+      else {
+        fs.rmSync(destination, { recursive: true, force: true });
+        if (result.canceled) break;
+        skipped += 1;
+      }
+    } catch (error) {
+      if (destination && !store.extensions.some((item) => path.resolve(item) === path.resolve(destination))) {
+        fs.rmSync(destination, { recursive: true, force: true });
+      }
+      skipped += 1;
+      console.warn('[SkyBrowser] Chrome-Erweiterung konnte nicht importiert werden:', String(error.message || error).slice(0, 180));
+    }
+  }
+  return { ok: true, imported, skipped };
+}
+
+async function importPasswordCsv(win) {
+  if (!passwordVault || passwordVaultError) return { ok: false, error: passwordVaultError || 'Der verschlüsselte Passwortspeicher ist nicht verfügbar.' };
+  const selected = await dialog.showOpenDialog(win, {
+    title: 'Chrome-Passwortexport auswählen',
+    filters: [{ name: 'CSV-Datei', extensions: ['csv'] }],
+    properties: ['openFile']
+  });
+  if (selected.canceled || !selected.filePaths[0]) return { ok: false, canceled: true };
+  let bytes;
+  let csv = '';
+  try {
+    const stat = await fs.promises.stat(selected.filePaths[0]);
+    if (!stat.isFile() || stat.size > 25 * 1024 * 1024) return { ok: false, error: 'Die CSV-Datei ist ungültig oder größer als 25 MB.' };
+    bytes = await fs.promises.readFile(selected.filePaths[0]);
+    csv = bytes.toString('utf8');
+    bytes.fill(0);
+    const result = await passwordVault.importCsv(csv);
+    csv = '';
+    return { ok: true, ...result };
+  } catch (error) {
+    csv = '';
+    return { ok: false, error: `Passwort-CSV konnte nicht importiert werden: ${String(error.message || error).slice(0, 180)}` };
+  } finally {
+    if (bytes) bytes.fill(0);
+  }
+}
+
+function listPasswords() {
+  if (!passwordVault || passwordVaultError) return { entries: [], error: passwordVaultError || 'Der verschlüsselte Passwortspeicher ist nicht verfügbar.' };
+  try { return { entries: passwordVault.list(), error: '' }; }
+  catch { return { entries: [], error: 'Der verschlüsselte Passwortspeicher konnte nicht gelesen werden.' }; }
+}
+
+function passwordsForOrigin(origin) {
+  if (!passwordVault || passwordVaultError) return { entries: [], error: passwordVaultError || 'Der verschlüsselte Passwortspeicher ist nicht verfügbar.' };
+  try { return { entries: passwordVault.entriesForOrigin(origin), error: '' }; }
+  catch { return { entries: [], error: 'Der verschlüsselte Passwortspeicher konnte nicht gelesen werden.' }; }
+}
+
+function copyPassword(id) {
+  if (!passwordVault || passwordVaultError) return { ok: false, error: passwordVaultError || 'Der verschlüsselte Passwortspeicher ist nicht verfügbar.' };
+  const entry = passwordVault.list().find((item) => item.id === id);
+  const value = entry ? passwordVault.secretForOrigin(id, entry.origin) : null;
+  if (value == null) return { ok: false, error: 'Dieses Passwort wurde nicht gefunden.' };
+  clipboard.writeText(value);
+  const copied = value;
+  const timer = setTimeout(() => {
+    try { if (clipboard.readText() === copied) clipboard.clear(); } catch { /* clipboard may be unavailable */ }
+  }, 30_000);
+  timer.unref?.();
+  return { ok: true };
+}
+
+async function fillPassword(win, tab, id) {
+  if (!passwordVault || passwordVaultError) return { ok: false, error: passwordVaultError || 'Der verschlüsselte Passwortspeicher ist nicht verfügbar.' };
+  if (!tab?.view || tab.view.webContents.isDestroyed()) return { ok: false, error: 'Die aktive Website ist nicht verfügbar.' };
+  const webContents = tab.view.webContents;
+  const url = webContents.getURL();
+  let parsed;
+  try { parsed = new URL(url); } catch { return { ok: false, error: 'Passwörter können nur auf einer Website verwendet werden.' }; }
+  if (!['https:', 'http:'].includes(parsed.protocol)) return { ok: false, error: 'Passwörter können nur auf einer Website verwendet werden.' };
+  const origin = parsed.origin;
+  const entry = passwordVault.entriesForOrigin(origin).find((item) => item.id === id);
+  if (!entry) return { ok: false, error: 'Dieses Passwort gehört nicht exakt zu dieser Website.' };
+  if (parsed.protocol === 'http:') {
+    const warning = await dialog.showMessageBox(win, {
+      type: 'warning', buttons: ['Abbrechen', 'Trotzdem ausfüllen'], defaultId: 0, cancelId: 0, noLink: true,
+      title: 'Unverschlüsselte Website',
+      message: 'Diese Website verwendet keine verschlüsselte Verbindung.',
+      detail: 'Andere Geräte im Netzwerk könnten die eingegebenen Daten mitlesen. Nur fortfahren, wenn du dieser Website und dem Netzwerk vertraust.'
+    });
+    if (warning.response !== 1) return { ok: false, canceled: true };
+  }
+  const password = passwordVault.secretForOrigin(id, origin);
+  if (password == null || webContents.getURL() !== url) return { ok: false, error: 'Die Website hat sich geändert. Bitte wähle das Passwort erneut.' };
+  const script = `(() => {
+    const visible = (el) => !!(el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+    const passwordInput = [...document.querySelectorAll('input[type="password"]')].find((el) => !el.disabled && !el.readOnly && visible(el));
+    if (!passwordInput) return { ok: false, reason: 'no-password-field' };
+    const usernameInput = [...document.querySelectorAll('input:not([type="password"]):not([type="hidden"]), input[type="email"]')]
+      .find((el) => !el.disabled && !el.readOnly && visible(el) && (/username|user|email|login/i.test([el.name, el.id, el.autocomplete].join(' ')) || el.type === 'email'))
+      || [...document.querySelectorAll('input:not([type="password"]):not([type="hidden"])')].find((el) => !el.disabled && !el.readOnly && visible(el));
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    if (${JSON.stringify(entry.username)} && usernameInput) {
+      setter.call(usernameInput, ${JSON.stringify(entry.username)});
+      usernameInput.dispatchEvent(new Event('input', { bubbles: true }));
+      usernameInput.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    setter.call(passwordInput, ${JSON.stringify(password)});
+    passwordInput.dispatchEvent(new Event('input', { bubbles: true }));
+    passwordInput.dispatchEvent(new Event('change', { bubbles: true }));
+    return { ok: true };
+  })()`;
+  try {
+    const result = await webContents.executeJavaScript(script, true);
+    if (result?.ok) return { ok: true };
+    return { ok: false, error: 'Auf dieser Seite wurde kein sichtbares Passwortfeld gefunden.' };
+  } catch {
+    return { ok: false, error: 'Das Passwort konnte auf dieser Seite nicht ausgefüllt werden.' };
   }
 }
 
@@ -354,8 +509,15 @@ function createBrowserWindow({ isPrivate = false, initialTabs = null, activeInde
     getBlockedCount: () => getBlockedCount(ses),
     getExtensions: () => (isPrivate ? [] : getExtensionList()),
     addExtension: () => (isPrivate ? { ok: false, error: 'Erweiterungen können nicht im privaten Fenster verwaltet werden.' } : addExtension(win)),
+    importChromeExtensions: () => (isPrivate ? { ok: false, error: 'Erweiterungen können nicht im privaten Fenster verwaltet werden.' } : importChromeExtensions(win)),
     setExtensionEnabled: (id, enabled) => (isPrivate ? { ok: false, error: 'Erweiterungen können nicht im privaten Fenster verwaltet werden.' } : setExtensionEnabled(id, enabled)),
-    removeExtension: (id) => (isPrivate ? false : removeExtension(id))
+    removeExtension: (id) => (isPrivate ? false : removeExtension(id)),
+    listPasswords: () => (isPrivate ? { entries: [], error: 'Der Passwortspeicher ist im privaten Fenster nicht verfügbar.' } : listPasswords()),
+    passwordsForOrigin: (origin) => (isPrivate ? { entries: [], error: 'Der Passwortspeicher ist im privaten Fenster nicht verfügbar.' } : passwordsForOrigin(origin)),
+    importPasswords: () => (isPrivate ? { ok: false, error: 'Der Passwortspeicher ist im privaten Fenster nicht verfügbar.' } : importPasswordCsv(win)),
+    deletePassword: (id) => (isPrivate ? { ok: false, error: 'Der Passwortspeicher ist im privaten Fenster nicht verfügbar.' } : passwordVault?.delete(id).then((deleted) => deleted ? { ok: true } : { ok: false, error: 'Passwort nicht gefunden.' }) || { ok: false, error: passwordVaultError || 'Der Passwortspeicher ist nicht verfügbar.' }),
+    copyPassword: (id) => (isPrivate ? { ok: false, error: 'Der Passwortspeicher ist im privaten Fenster nicht verfügbar.' } : copyPassword(id)),
+    fillPassword: (tab, id) => (isPrivate ? { ok: false, error: 'Der Passwortspeicher ist im privaten Fenster nicht verfügbar.' } : fillPassword(win, tab, id))
   });
   controllers.set(win.id, controller);
 
@@ -518,6 +680,13 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     store = new Store(app.getPath('userData'));
+    try {
+      passwordVault = await new PasswordVault(path.join(app.getPath('userData'), 'password-vault.json'), safeStorage).init();
+    } catch (error) {
+      passwordVault = null;
+      passwordVaultError = 'Verschlüsselte Passwortspeicherung ist auf diesem Gerät nicht verfügbar. Es wurden keine Passwörter gespeichert.';
+      console.warn('[SkyBrowser] Passwortspeicher wurde aus Sicherheitsgründen deaktiviert:', String(error.message || error).slice(0, 180));
+    }
     updater.initialize();
     Menu.setApplicationMenu(null);
     applyTheme();

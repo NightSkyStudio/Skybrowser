@@ -1,6 +1,6 @@
 {
   "name": "skybrowser",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "description": "SkyBrowser – ein schneller, privater Desktop-Browser mit Tabs, Werbeblocker und Lesezeichen.",
   "main": "src/main/main.js",
   "author": "Nick",
@@ -8,6 +8,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
     "dist:installer": "electron-builder --config electron-builder.config.cjs --win nsis --x64 --publish never"
   },
   "build": {

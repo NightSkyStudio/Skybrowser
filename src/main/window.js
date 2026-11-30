@@ -1496,11 +1496,37 @@ class BrowserController {
       case 'extension-add':
         return this.opts.addExtension ? this.opts.addExtension() : { ok: false, error: 'Erweiterungen sind in diesem Fenster nicht verfügbar.' };
 
+      case 'extension-import-chrome':
+        return this.opts.importChromeExtensions ? this.opts.importChromeExtensions() : { ok: false, error: 'Chrome-Erweiterungsimport ist nicht verfügbar.' };
+
       case 'extension-toggle':
         return this.opts.setExtensionEnabled ? this.opts.setExtensionEnabled(msg.id, !!msg.enabled) : { ok: false, error: 'Erweiterungen sind in diesem Fenster nicht verfügbar.' };
 
       case 'extension-remove':
         return this.opts.removeExtension ? this.opts.removeExtension(msg.id) : false;
+
+      case 'passwords-list':
+        return this.opts.listPasswords ? this.opts.listPasswords() : { entries: [], error: 'Passwortspeicher ist nicht verfügbar.' };
+
+      case 'passwords-for-active-site': {
+        if (this.isPrivate) return { entries: [], error: 'Der Passwortspeicher ist im privaten Fenster nicht verfügbar.' };
+        let origin = '';
+        try { origin = new URL(this.activeTab?.view?.webContents?.getURL() || '').origin; } catch { /* internal or invalid URL */ }
+        if (!origin || origin === 'null') return { entries: [], error: 'Auf dieser Seite können keine Passwörter verwendet werden.' };
+        return this.opts.passwordsForOrigin ? this.opts.passwordsForOrigin(origin) : { entries: [], error: 'Passwortspeicher ist nicht verfügbar.' };
+      }
+
+      case 'password-import':
+        return this.isPrivate ? { ok: false, error: 'Der Passwortspeicher ist im privaten Fenster nicht verfügbar.' } : this.opts.importPasswords ? this.opts.importPasswords() : { ok: false, error: 'Passwortspeicher ist nicht verfügbar.' };
+
+      case 'password-delete':
+        return this.isPrivate ? { ok: false, error: 'Der Passwortspeicher ist im privaten Fenster nicht verfügbar.' } : this.opts.deletePassword ? this.opts.deletePassword(msg.id) : { ok: false, error: 'Passwortspeicher ist nicht verfügbar.' };
+
+      case 'password-copy':
+        return this.isPrivate ? { ok: false, error: 'Der Passwortspeicher ist im privaten Fenster nicht verfügbar.' } : this.opts.copyPassword ? this.opts.copyPassword(msg.id) : { ok: false, error: 'Passwortspeicher ist nicht verfügbar.' };
+
+      case 'password-fill':
+        return this.isPrivate ? { ok: false, error: 'Der Passwortspeicher ist im privaten Fenster nicht verfügbar.' } : this.opts.fillPassword ? this.opts.fillPassword(this.activeTab, msg.id) : { ok: false, error: 'Passwortspeicher ist nicht verfügbar.' };
 
       case 'clear-data':
         await this.clearData(msg.what);

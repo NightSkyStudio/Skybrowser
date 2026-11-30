@@ -27,15 +27,16 @@ Electron und Chromium werden nicht innerhalb einer laufenden Installation einzel
 - Startseite mit Uhr, Begrüßung, Suche, Schnellwahl-Kacheln und veränderbarem Hintergrund; standardmäßig ein CSS-Sternenhimmel, zusätzlich Nordlicht und schlicht dunkel.
 - Datenschutzfunktionen mit Filtern für bekannte Werbe-, Analyse- und Tracking-Domains, Schutz vor Drittanbieter-Cookies sowie Rückfragen zu sensiblen Website-Berechtigungen.
 - Medien benötigen eine Nutzeraktion, bevor sie starten dürfen; das ist keine Garantie gegen jede Webseitenlogik.
-- Die Einstellungen sind in SkyBrowser-Bereiche für Start & Suche, Darstellung, Datenschutz, Downloads, Bedienungshilfe, Systemdaten, Erweiterungen und Browser-Info gegliedert. Rechtschreibsprache und Seitenzoom lassen sich dort ebenfalls einstellen.
-- Erweiterungen können aus entpackten lokalen Chrome-Erweiterungsordnern geladen, deaktiviert, aktiviert und entfernt werden. Sie werden im normalen Browserprofil gespeichert und beim Start erneut geladen. Vor dem Laden zeigt SkyBrowser die deklarierten Berechtigungen an.
+- Die Einstellungen sind in SkyBrowser-Bereiche für Start & Suche, Darstellung, Datenschutz, Downloads, Bedienungshilfe, Systemdaten, Erweiterungen, Passwörter und Browser-Info gegliedert. Rechtschreibsprache und Seitenzoom lassen sich dort ebenfalls einstellen.
+- Chrome-Erweiterungen lassen sich aus einem ausgewählten Chrome-Profil in SkyBrowser kopieren. Jede Erweiterung wird einzeln mit ihren deklarierten Berechtigungen zur Bestätigung angezeigt. Auch entpackte lokale Erweiterungsordner können geladen, deaktiviert, aktiviert und entfernt werden.
+- Chrome-Passwörter lassen sich über eine vom Nutzer ausgewählte Chrome-CSV-Datei importieren. SkyBrowser verschlüsselt den lokalen Tresor mit der Betriebssystemverschlüsselung (unter Windows DPAPI); ist die Verschlüsselung nicht verfügbar, wird der Import verweigert. Zugangsdaten werden nur als Metadaten in der Oberfläche angezeigt und nur nach einem Klick für exakt dieselbe Website ausgefüllt. Das Formular wird nicht automatisch abgeschickt; für HTTP-Seiten erscheint eine zusätzliche Warnung.
 - Lesezeichen, Verlauf, Downloads, Privatmodus, Seitensuche, Zoom, Drucken, Seite speichern und Tastenkürzel.
 
 **Hinweis zum Homelab:** Die Homelab-Ansicht ist eine private Link-Startseite, keine Unraid-API und keine Fernverwaltung. Sie öffnet eingetragene Webseiten und verändert keine Docker- oder VM-Einstellungen. Verwende für Fernzugriff bevorzugt VPN und HTTPS und speichere dort keine Passwörter oder API-Schlüssel.
 
 ## Profil und lokale Daten
 
-Einstellungen, Lesezeichen, Verlauf und Sitzung werden lokal in `%APPDATA%\NickBrowser\nickbrowser-data.json` gespeichert. Der historische Ordner- und Dateiname bleibt zur Upgrade-Kompatibilität erhalten. Downloads landen standardmäßig im Windows-Download-Ordner. Es gibt keine Cloud-Synchronisierung.
+Einstellungen, Lesezeichen, Verlauf und Sitzung werden lokal in `%APPDATA%\NickBrowser\nickbrowser-data.json` gespeichert. Der verschlüsselte Passworttresor liegt daneben in `password-vault.json`; seine Entschlüsselung hängt vom gleichen Windows-Benutzerkonto ab. Betriebssystemverschlüsselung schützt nicht vor anderen Programmen, die bereits unter demselben Windows-Benutzerkonto laufen. Der historische Ordner- und Dateiname bleibt zur Upgrade-Kompatibilität erhalten. Downloads landen standardmäßig im Windows-Download-Ordner. Es gibt keine Cloud-Synchronisierung.
 
 ## Sicherheit und Einschränkungen
 
@@ -43,7 +44,7 @@ Einstellungen, Lesezeichen, Verlauf und Sitzung werden lokal in `%APPDATA%\NickB
 - Der CI-Build prüft Abhängigkeiten, JavaScript-Syntax und die Erzeugung des Installers. Das ist keine vollständige manuelle Funktionsprüfung; inkompatible Änderungen können trotz erfolgreichem Build Laufzeitprobleme verursachen.
 - Chromium aktualisiert sich nicht unabhängig. Sicherheitskorrekturen kommen mit einer neuen Electron-Version und einem neuen SkyBrowser-Release.
 - Electron unterstützt nur einen Teil der Chrome-Erweiterungs-APIs. Der Chrome Web Store und gepackte `.crx`-Dateien werden nicht unterstützt; einzelne Erweiterungen können deshalb ausfallen. Erweiterungen sind zusätzlicher ausführbarer Code und können abhängig von ihren Berechtigungen Webseiten lesen oder verändern. Installiere nur Erweiterungen aus Quellen, denen du vertraust.
-- SkyBrowser enthält derzeit keinen eigenen Passwortmanager, Chrome-Synchronisierung, Chrome-Datenimport oder generative KI-Funktionen. Eine Erweiterung kann manche Zusatzfunktionen bereitstellen, sofern sie mit Electron kompatibel ist; das wird nicht garantiert.
+- Für den Passwortimport muss Chrome die CSV-Datei zuvor exportieren. Diese Datei enthält Passwörter im Klartext und bleibt außerhalb des Tresors bestehen; lösche sie nach dem Import. SkyBrowser importiert keine Passkeys und bietet keine Chrome-Synchronisierung. Die Website muss ein sichtbares Passwortfeld haben; manche Websites können Autofill technisch verhindern.
 - Die App und der Quellcode in diesem Repository sind unter MIT lizenziert. Abhängigkeiten unterliegen ihren jeweiligen Lizenzen.
 
 ## Quellcode und Entwicklung

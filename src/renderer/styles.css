@@ -921,6 +921,18 @@ kbd {
 .extension-info span { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
 .extension-empty { padding: 22px 12px; }
 .extension-add { margin: 0 0 12px; }
+.extension-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.extension-actions .extension-add { margin: 0; }
+.password-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border); }
+.password-row .row-control { flex-wrap: wrap; }
+.password-info { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.password-info b { color: var(--text); font-size: 13px; font-weight: 550; overflow-wrap: anywhere; }
+.password-info span { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.password-actions { margin: 8px 0 4px; }
+.password-pick-list { display: grid; gap: 8px; margin-top: 12px; }
+.password-pick { display: flex; flex-direction: column; gap: 4px; padding: 11px 12px; text-align: left; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); cursor: pointer; }
+.password-pick:hover { background: var(--hover); border-color: var(--accent); }
+.password-pick span { color: var(--muted); font-size: 12px; }
 
 /* switch */
 
