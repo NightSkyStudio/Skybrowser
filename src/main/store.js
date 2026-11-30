@@ -38,6 +38,7 @@ class Store {
       history: [],
       extensions: [],
       disabledExtensions: [],
+      pinnedExtensions: [],
       session: null
     };
     this.timer = null;
@@ -68,6 +69,9 @@ class Store {
         }
         if (Array.isArray(parsed.disabledExtensions)) {
           this.data.disabledExtensions = [...new Set(parsed.disabledExtensions.filter((item) => typeof item === 'string'))];
+        }
+        if (Array.isArray(parsed.pinnedExtensions)) {
+          this.data.pinnedExtensions = [...new Set(parsed.pinnedExtensions.filter((item) => typeof item === 'string').map((item) => path.resolve(item)))];
         }
         this.data.session = parsed.session || null;
       }
@@ -206,6 +210,19 @@ class Store {
     return [...this.data.disabledExtensions];
   }
 
+  isExtensionPinned(extensionPath) {
+    const resolved = path.resolve(extensionPath);
+    return this.data.pinnedExtensions.some((item) => path.resolve(item) === resolved);
+  }
+
+  setExtensionPinned(extensionPath, pinned) {
+    const resolved = path.resolve(extensionPath);
+    this.data.pinnedExtensions = this.data.pinnedExtensions.filter((item) => path.resolve(item) !== resolved);
+    if (pinned) this.data.pinnedExtensions.push(resolved);
+    this.scheduleSave();
+    return !!pinned;
+  }
+
   setExtensionEnabled(extensionPath, enabled) {
     const disabled = new Set(this.data.disabledExtensions);
     if (enabled) disabled.delete(extensionPath);
@@ -218,6 +235,7 @@ class Store {
     const before = this.data.extensions.length;
     this.data.extensions = this.data.extensions.filter((item) => item !== extensionPath);
     this.data.disabledExtensions = this.data.disabledExtensions.filter((item) => item !== extensionPath);
+    this.data.pinnedExtensions = this.data.pinnedExtensions.filter((item) => path.resolve(item) !== path.resolve(extensionPath));
     if (before !== this.data.extensions.length) this.scheduleSave();
   }
 }

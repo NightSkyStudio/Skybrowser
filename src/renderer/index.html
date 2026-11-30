@@ -44,7 +44,11 @@
             </div>
           </div>
 
-          <div class="extension-toolbar hidden" id="extension-toolbar" aria-label="Erweiterungen"></div>
+          <div class="extension-controls hidden" id="extension-controls">
+            <div class="extension-pinned" id="extension-pinned" aria-label="Angeheftete Erweiterungen"></div>
+            <button id="extension-menu-button" class="extension-menu-button icon-btn" type="button" title="Erweiterungen" aria-label="Erweiterungen" aria-controls="extension-menu" aria-expanded="false"></button>
+            <div class="extension-menu hidden" id="extension-menu" role="menu" aria-label="Alle Erweiterungen"></div>
+          </div>
           <div class="nav-group right">
             <button id="btn-passwords" class="icon-btn" title="Passwort für diese Website ausfüllen" aria-label="Passwort für diese Website ausfüllen"></button>
             <button id="btn-layout" class="icon-btn" title="Snap-Layouts für Tabs"></button>

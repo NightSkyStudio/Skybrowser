@@ -1499,6 +1499,9 @@ class BrowserController {
       case 'extension-options':
         return this.opts.openExtensionOptions ? this.opts.openExtensionOptions(msg.id) : { ok: false, error: 'Erweiterungen sind in diesem Fenster nicht verfügbar.' };
 
+      case 'extension-pin':
+        return this.opts.setExtensionPinned ? this.opts.setExtensionPinned(msg.id, !!msg.pinned) : { ok: false, error: 'Erweiterungen sind in diesem Fenster nicht verfügbar.' };
+
       case 'extension-add':
         return this.opts.addExtension ? this.opts.addExtension() : { ok: false, error: 'Erweiterungen sind in diesem Fenster nicht verfügbar.' };
 

@@ -244,6 +244,7 @@ function getExtensionList() {
       version: extension?.version || '',
       loaded: !!extension,
       enabled: !!extension,
+      pinned: extension ? store.isExtensionPinned(resolvedPath) : false,
       ...(extension ? getExtensionUiInfo(extension) : { hasPopup: false, hasOptions: false, iconDataUrl: '' }),
       error: extensionLoadErrors.get(resolvedPath) || ''
     };
@@ -473,6 +474,14 @@ async function fillPassword(win, tab, id) {
   }
 }
 
+function setExtensionPinned(id, pinned) {
+  const extension = session.defaultSession.extensions.getAllExtensions().find((item) => item.id === id);
+  if (!extension) return { ok: false, error: 'Erweiterung ist nicht aktiviert.' };
+  const value = store.setExtensionPinned(extension.path, !!pinned);
+  broadcastStates();
+  return { ok: true, pinned: value };
+}
+
 async function removeExtension(id) {
   const extension = session.defaultSession.extensions.getAllExtensions().find((item) => item.id === id);
   const resolvedPath = extension ? path.resolve(extension.path) : String(id || '').replace(/^(?:unloaded|disabled):/, '');
@@ -567,6 +576,7 @@ function createBrowserWindow({ isPrivate = false, initialTabs = null, activeInde
     getExtensions: () => (isPrivate ? [] : getExtensionList()),
     openExtension: (id) => (isPrivate ? { ok: false, error: 'Erweiterungen sind im privaten Fenster nicht verfügbar.' } : openExtensionPage(win, id)),
     openExtensionOptions: (id) => (isPrivate ? { ok: false, error: 'Erweiterungen sind im privaten Fenster nicht verfügbar.' } : openExtensionPage(win, id, true)),
+    setExtensionPinned: (id, pinned) => (isPrivate ? { ok: false, error: 'Erweiterungen sind im privaten Fenster nicht verfügbar.' } : setExtensionPinned(id, pinned)),
     addExtension: () => (isPrivate ? { ok: false, error: 'Erweiterungen können nicht im privaten Fenster verwaltet werden.' } : addExtension(win)),
     importChromeExtensions: () => (isPrivate ? { ok: false, error: 'Erweiterungen können nicht im privaten Fenster verwaltet werden.' } : importChromeExtensions(win)),
     setExtensionEnabled: (id, enabled) => (isPrivate ? { ok: false, error: 'Erweiterungen können nicht im privaten Fenster verwaltet werden.' } : setExtensionEnabled(id, enabled)),

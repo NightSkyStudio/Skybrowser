@@ -246,7 +246,8 @@
     heightFrame: null,
     pageToken: 0,
     bookmarkModalOpen: false,
-    settingsCategory: 'general'
+    settingsCategory: 'general',
+    extensionMenuOpen: false
   };
 
   let els = {};
@@ -269,7 +270,10 @@
       addressInput: $('address-input'),
       siteIcon: $('site-icon'),
       bookmark: $('btn-bookmark'),
-      extensionToolbar: $('extension-toolbar'),
+      extensionControls: $('extension-controls'),
+      extensionPinned: $('extension-pinned'),
+      extensionMenuButton: $('extension-menu-button'),
+      extensionMenu: $('extension-menu'),
       passwords: $('btn-passwords'),
       downloads: $('btn-downloads'),
       layout: $('btn-layout'),
@@ -575,14 +579,27 @@
   }
 
   function renderExtensionToolbar() {
-    if (state.isPrivate) { els.extensionToolbar.classList.add('hidden'); els.extensionToolbar.innerHTML = ''; return; }
+    if (state.isPrivate) {
+      els.extensionControls.classList.add('hidden');
+      els.extensionMenu.classList.add('hidden');
+      return;
+    }
     const extensions = state.extensions.filter((item) => item.loaded);
-    els.extensionToolbar.classList.toggle('hidden', extensions.length === 0);
-    els.extensionToolbar.innerHTML = extensions.map((item) => {
-      const title = item.hasPopup ? `${item.name} – Pop-up öffnen` : `${item.name} – kein statisches Pop-up; dynamische Toolbar-Aktionen werden nicht unterstützt`;
-      const visual = item.iconDataUrl ? `<img src="${escapeAttr(item.iconDataUrl)}" alt="">` : icon('puzzle', 16);
-      return `<button class="extension-icon" type="button" data-id="${escapeAttr(item.id)}" title="${escapeAttr(title)}" aria-label="${escapeAttr(title)}">${visual}</button>`;
+    const pinned = extensions.filter((item) => item.pinned);
+    els.extensionControls.classList.toggle('hidden', extensions.length === 0);
+    const visual = (item) => item.iconDataUrl ? `<img src="${escapeAttr(item.iconDataUrl)}" alt="">` : icon('puzzle', 16);
+    els.extensionPinned.innerHTML = pinned.map((item) => {
+      const title = item.hasPopup ? `${item.name} – Pop-up öffnen` : `${item.name} – Erweiterungsoptionen oder Funktionen anzeigen`;
+      return `<button class="extension-icon" type="button" data-extension-open="${escapeAttr(item.id)}" title="${escapeAttr(title)}" aria-label="${escapeAttr(title)}">${visual(item)}</button>`;
     }).join('');
+    els.extensionMenuButton.innerHTML = `${icon('puzzle', 16)}${icon('chevron-down', 12)}`;
+    els.extensionMenuButton.setAttribute('aria-expanded', String(ui.extensionMenuOpen));
+    els.extensionMenu.classList.toggle('hidden', !ui.extensionMenuOpen);
+    els.extensionMenu.innerHTML = extensions.length ? extensions.map((item) => {
+      const description = item.hasPopup ? 'Pop-up öffnen' : item.hasOptions ? 'Optionen öffnen' : 'Kein statisches Pop-up';
+      const pinLabel = item.pinned ? 'Von der Symbolleiste lösen' : 'An Symbolleiste anheften';
+      return `<div class="extension-menu-row" role="none"><button class="extension-menu-launch" type="button" role="menuitem" data-extension-open="${escapeAttr(item.id)}" title="${escapeAttr(description)}">${visual(item)}<span class="extension-menu-label"><b>${escapeHtml(item.name)}</b><small>${escapeHtml(description)}</small></span></button><button class="extension-pin${item.pinned ? ' active' : ''}" type="button" role="menuitemcheckbox" data-extension-pin="${escapeAttr(item.id)}" aria-checked="${String(item.pinned)}" aria-label="${escapeAttr(pinLabel)}" aria-pressed="${String(item.pinned)}" title="${escapeAttr(pinLabel)}">${icon('pin', 15)}</button></div>`;
+    }).join('') : '<div class="extension-menu-empty">Noch keine aktiven Erweiterungen. Füge sie in den Einstellungen hinzu.</div>';
   }
   /* ------------------------------------------------------------- bookmarks */
 
@@ -982,7 +999,7 @@
       </section>
 
       <section class="card settings-section hidden" data-settings-section="extensions"><h2>Erweiterungen</h2>
-        <p class="row-desc extension-note">SkyBrowser kann entpackte Chrome-Erweiterungsordner laden und statische Pop-ups über Symbole neben der Adressleiste öffnen. Dynamische chrome.action-/browserAction-Aufrufe und manche andere Chrome-APIs unterstützt Electron nicht. Lade nur Erweiterungen, denen du vertraust; sie können Webseiteninhalte lesen und verändern.</p>
+        <p class="row-desc extension-note">Alle aktiven Erweiterungen findest du im Erweiterungsmenü neben der Adressleiste. Dort kannst du auswählen, welche Symbole angeheftet angezeigt werden. Statische Pop-ups lassen sich öffnen; dynamische chrome.action-/browserAction-Aufrufe und manche andere Chrome-APIs unterstützt Electron nicht. Lade nur Erweiterungen, denen du vertraust; sie können Webseiteninhalte lesen und verändern.</p>
         ${state.isPrivate ? '<div class="empty extension-empty">Erweiterungen lassen sich nicht im privaten Fenster verwalten.</div>' : `<div class="extension-list">${state.extensions.length ? state.extensions.map((extension) => `<div class="extension-row"><div class="extension-info"><b>${escapeHtml(extension.name)}</b><span>${extension.loaded ? `Aktiv · Version ${escapeHtml(extension.version)}${extension.hasPopup ? ' · Pop-up' : ' · kein statisches Pop-up'}` : `Inaktiv${extension.error ? ` · ${escapeHtml(extension.error)}` : ''}`}</span></div><div class="row-control">${extension.loaded && extension.hasOptions ? `<button class="btn small" data-act="extension-options" data-id="${escapeAttr(extension.id)}">Optionen</button>` : ''}<button class="btn small" data-act="extension-toggle" data-id="${escapeAttr(extension.id)}" data-enabled="${extension.loaded ? 'false' : 'true'}">${extension.loaded ? 'Deaktivieren' : 'Aktivieren'}</button><button class="btn small danger" data-act="extension-remove" data-id="${escapeAttr(extension.id)}">Entfernen</button></div></div>`).join('') : '<div class="empty extension-empty">Noch keine Erweiterungen hinzugefügt.</div>'}</div><div class="extension-actions"><button class="btn primary extension-add" data-act="extension-add">Entpackten Erweiterungsordner hinzufügen</button><button class="btn" data-act="extension-import-chrome">Aus Chrome-Profil übernehmen</button></div>`}
         <p class="row-desc">Erweiterungen bleiben lokal auf diesem Gerät und werden beim Start erneut geladen. Der Chrome Web Store und .crx-Dateien werden nicht unterstützt.</p>
       </section>
@@ -1747,17 +1764,46 @@
     });
 
     els.downloads.addEventListener('click', () => api.action('open-internal', { page: 'downloads' }));
-    els.extensionToolbar.addEventListener('click', async (event) => {
-      const button = event.target.closest('.extension-icon');
-      if (!button) return;
-      const extension = state.extensions.find((item) => item.id === button.dataset.id);
-      if (!extension) return;
-      if (!extension.hasPopup) {
-        toast('Kein statisches Pop-up vorhanden. Dynamische Chrome-Toolbar-Aktionen kann Electron nicht ausführen.', 'error');
+    els.extensionMenuButton.addEventListener('click', () => {
+      ui.extensionMenuOpen = !ui.extensionMenuOpen;
+      renderExtensionToolbar();
+    });
+    els.extensionControls.addEventListener('click', async (event) => {
+      const pinButton = event.target.closest('[data-extension-pin]');
+      if (pinButton) {
+        const extension = state.extensions.find((item) => item.id === pinButton.dataset.extensionPin);
+        if (!extension) return;
+        const pinned = !extension.pinned;
+        const result = await api.action('extension-pin', { id: extension.id, pinned });
+        if (result?.error) toast(result.error, 'error');
+        else toast(pinned ? `„${extension.name}“ angeheftet` : `„${extension.name}“ gelöst`);
         return;
       }
-      const result = await api.action('extension-open', { id: extension.id });
+      const openButton = event.target.closest('[data-extension-open]');
+      if (!openButton) return;
+      const extension = state.extensions.find((item) => item.id === openButton.dataset.extensionOpen);
+      if (!extension) return;
+      ui.extensionMenuOpen = false;
+      renderExtensionToolbar();
+      const result = extension.hasPopup
+        ? await api.action('extension-open', { id: extension.id })
+        : extension.hasOptions
+          ? await api.action('extension-options', { id: extension.id })
+          : { error: 'Diese Erweiterung hat kein statisches Pop-up. Dynamische Chrome-Toolbar-Aktionen unterstützt Electron nicht.' };
       if (result?.error) toast(result.error, 'error');
+    });
+    document.addEventListener('mousedown', (event) => {
+      if (ui.extensionMenuOpen && !els.extensionControls.contains(event.target)) {
+        ui.extensionMenuOpen = false;
+        renderExtensionToolbar();
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if (ui.extensionMenuOpen && event.key === 'Escape') {
+        ui.extensionMenuOpen = false;
+        renderExtensionToolbar();
+        els.extensionMenuButton.focus();
+      }
     });
     els.menu.addEventListener('click', () => {
       const rect = els.menu.getBoundingClientRect();
