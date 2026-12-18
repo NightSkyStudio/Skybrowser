@@ -39,11 +39,13 @@ parseStable(latestElectron, 'npm latest Electron version');
 
 const updateElectron = compareVersions(latestElectron, currentElectron) > 0;
 const releaseUrl = `https://api.github.com/repos/${repo}/releases/tags/v${appVersion}`;
+const githubToken = process.env.GITHUB_TOKEN;
 const response = await fetch(releaseUrl, {
   headers: {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
-    'User-Agent': 'SkyBrowser-Electron-Update-Check'
+    'User-Agent': 'SkyBrowser-Electron-Update-Check',
+    ...(githubToken ? { Authorization: `Bearer ${githubToken}` } : {})
   }
 });
 

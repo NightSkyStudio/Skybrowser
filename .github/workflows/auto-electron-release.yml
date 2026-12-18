@@ -35,6 +35,8 @@ jobs:
 
       - name: Compare stable Electron and release assets
         id: inspect
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/check-electron-update.mjs
 
   build-and-release:
